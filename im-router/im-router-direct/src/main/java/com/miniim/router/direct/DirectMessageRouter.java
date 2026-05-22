@@ -4,24 +4,18 @@ import com.miniim.protocol.ImMessage;
 import com.miniim.router.MessageReceiver;
 import com.miniim.router.MessageRouter;
 import com.miniim.router.RouteMode;
-import com.miniim.transport.TransportServer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 单机直连路由器 — 直接通过本地 Transport 推送到目标用户。
+ * 单机直连路由器 — 回调 Gateway（编码+推送由 Gateway 完成）。
  * 仅适用于单机部署场景。
  */
 @Slf4j
 public class DirectMessageRouter implements MessageRouter {
 
-    private final TransportServer transportServer;
     private MessageReceiver receiver;
-
-    public DirectMessageRouter(TransportServer transportServer) {
-        this.transportServer = transportServer;
-    }
 
     @Override
     public RouteMode getMode() {
@@ -30,22 +24,12 @@ public class DirectMessageRouter implements MessageRouter {
 
     @Override
     public CompletableFuture<RouteResult> route(ImMessage message) {
-        // 先回调本地接收器（触发消息落库等）
+        // 回调 ImGatewayServer.onRoutedMessage → 编码后通过 Transport 推送给目标用户
         if (receiver != null) {
             receiver.onReceive(message);
+            return CompletableFuture.completedFuture(RouteResult.ok());
         }
-
-        // 尝试直接推送给目标用户
-        return transportServer.sendToUser(message.getToUid(), new byte[0])
-                .thenApply(v -> {
-                    log.debug("Direct routed msg {} to user {}", message.getMsgId(), message.getToUid());
-                    return RouteResult.ok();
-                })
-                .exceptionally(e -> {
-                    // 目标不在线，消息已落库，等待离线补发
-                    log.debug("Target user {} offline, msg {} stored for later", message.getToUid(), message.getMsgId());
-                    return RouteResult.ok(); // 不算失败，消息已持久化
-                });
+        return CompletableFuture.completedFuture(RouteResult.fail("No receiver registered"));
     }
 
     @Override

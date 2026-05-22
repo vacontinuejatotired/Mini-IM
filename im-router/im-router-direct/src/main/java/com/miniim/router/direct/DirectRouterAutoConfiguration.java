@@ -1,7 +1,6 @@
 package com.miniim.router.direct;
 
 import com.miniim.router.MessageRouter;
-import com.miniim.transport.TransportServer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 public class DirectRouterAutoConfiguration {
 
     @Bean
-    public MessageRouter messageRouter(TransportServer transportServer) {
-        return new DirectMessageRouter(transportServer);
+    public MessageRouter messageRouter() {
+        return new DirectMessageRouter();
     }
 }

@@ -35,6 +35,12 @@ public interface TransportServer {
     /** 根据 sessionId 获取会话 */
     Session getSession(String sessionId);
 
+    /** 绑定用户与会话（鉴权成功后调用） */
+    void bindUser(Long userId, String sessionId);
+
+    /** 解绑用户（会话关闭时调用） */
+    void unbindUser(Long userId);
+
     /** 是否运行中 */
     boolean isRunning();
 

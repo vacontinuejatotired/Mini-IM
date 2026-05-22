@@ -94,6 +94,7 @@ public class ImGatewayServer implements MessageListener {
             }
 
             session.setAuthenticated(userId);
+            transportServer.bindUser(userId, session.getSessionId());
             userService.setOnline(userId, "local");
 
             // 发送 ACK

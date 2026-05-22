@@ -142,11 +142,13 @@ public class WebSocketTransportServer implements TransportServer {
         log.error("WebSocket error on session {}: {}", sessionId, error.getMessage());
     }
 
-    void bindUser(Long userId, String sessionId) {
+    @Override
+    public void bindUser(Long userId, String sessionId) {
         userSessionMap.put(userId, sessionId);
     }
 
-    void unbindUser(Long userId) {
+    @Override
+    public void unbindUser(Long userId) {
         userSessionMap.remove(userId);
     }
 
