@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.miniim</groupId>
+    <artifactId>mini-im</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>Mini-IM</name>
+    <description>分布式即时通讯后端框架 — 支持多协议多传输层可切换</description>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.2.5</version>
+        <relativePath/>
+    </parent>
+
+    <properties>
+        <java.version>17</java.version>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- Internal module versions -->
+        <mini-im.version>1.0.0-SNAPSHOT</mini-im.version>
+
+        <!-- External dependency versions -->
+        <mybatis-plus.version>3.5.7</mybatis-plus.version>
+        <netty.version>4.1.112.Final</netty.version>
+        <protobuf.version>3.25.3</protobuf.version>
+        <jjwt.version>0.12.6</jjwt.version>
+        <rocketmq.version>5.2.0</rocketmq.version>
+    </properties>
+
+    <modules>
+        <!-- Common -->
+        <module>im-common</module>
+
+        <!-- Protocol layer -->
+        <module>im-protocol/im-protocol-api</module>
+        <module>im-protocol/im-protocol-json</module>
+        <module>im-protocol/im-protocol-protobuf</module>
+
+        <!-- Transport layer -->
+        <module>im-transport/im-transport-api</module>
+        <module>im-transport/im-transport-websocket</module>
+        <module>im-transport/im-transport-netty</module>
+
+        <!-- Codec layer -->
+        <module>im-codec/im-codec-api</module>
+        <module>im-codec/im-codec-default</module>
+
+        <!-- Router layer -->
+        <module>im-router/im-router-api</module>
+        <module>im-router/im-router-direct</module>
+
+        <!-- Registry layer -->
+        <module>im-registry/im-registry-api</module>
+        <module>im-registry/im-registry-redis</module>
+
+        <!-- Business modules -->
+        <module>im-message</module>
+        <module>im-user</module>
+        <module>im-gateway</module>
+
+        <!-- Bootstrap -->
+        <module>im-start</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- ========== Internal modules ========== -->
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-common</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-protocol-api</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-protocol-json</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-protocol-protobuf</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-transport-api</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-transport-websocket</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-transport-netty</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-codec-api</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-codec-default</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-router-api</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-router-direct</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-registry-api</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-registry-redis</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-message</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-user</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.miniim</groupId>
+                <artifactId>im-gateway</artifactId>
+                <version>${mini-im.version}</version>
+            </dependency>
+
+            <!-- ========== External dependencies ========== -->
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-all</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.protobuf</groupId>
+                <artifactId>protobuf-java</artifactId>
+                <version>${protobuf.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt-api</artifactId>
+                <version>${jjwt.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt-impl</artifactId>
+                <version>${jjwt.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt-jackson</artifactId>
+                <version>${jjwt.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.rocketmq</groupId>
+                <artifactId>rocketmq-spring-boot-starter</artifactId>
+                <version>${rocketmq.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+                <plugin>
+                    <groupId>org.xolstice.maven.plugins</groupId>
+                    <artifactId>protobuf-maven-plugin</artifactId>
+                    <version>0.6.1</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

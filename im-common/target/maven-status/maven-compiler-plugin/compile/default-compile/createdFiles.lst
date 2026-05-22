@@ -1,0 +1,4 @@
+com\miniim\common\Result.class
+com\miniim\common\Constants.class
+com\miniim\common\BizException.class
+com\miniim\common\ErrorCode.class

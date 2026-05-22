@@ -1,0 +1,118 @@
+package com.miniim.message.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.miniim.message.entity.Message;
+import com.miniim.message.mapper.MessageMapper;
+import com.miniim.protocol.ImMessage;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MessageService {
+
+    private final MessageMapper messageMapper;
+    private final RedisTemplate<String, Object> redisTemplate;
+
+    private static final String SEQ_KEY_PREFIX = "im:seq:";
+
+    /**
+     * 持久化消息并分配会话级 seqId。
+     *
+     * @return 分配了 seqId 的 ImMessage
+     */
+    public ImMessage persist(ImMessage msg) {
+        // 原子分配 seqId
+        String seqKey = SEQ_KEY_PREFIX + msg.getSessionKey();
+        Long seqId = redisTemplate.opsForValue().increment(seqKey);
+
+        Message entity = Message.builder()
+                .msgId(msg.getMsgId())
+                .sessionKey(msg.getSessionKey())
+                .fromUid(msg.getFromUid())
+                .toUid(msg.getToUid())
+                .seqId(seqId)
+                .content(msg.getContent())
+                .contentType(0)
+                .status(0)
+                .isRead(0)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        try {
+            messageMapper.insert(entity);
+        } catch (Exception e) {
+            // 唯一索引冲突 → 消息重复，查询已有记录返回
+            Message existing = findDuplicate(msg.getSessionKey(), msg.getFromUid(), msg.getMsgId());
+            if (existing != null) {
+                msg.setSeqId(existing.getSeqId());
+                return msg;
+            }
+            throw e;
+        }
+
+        // 更新未读数
+        String unreadKey = "im:unread:" + msg.getToUid() + ":" + msg.getFromUid();
+        redisTemplate.opsForValue().increment(unreadKey);
+
+        msg.setSeqId(seqId);
+        log.debug("Message persisted: msgId={}, seqId={}", msg.getMsgId(), seqId);
+        return msg;
+    }
+
+    /**
+     * 拉取会话历史消息。
+     */
+    public List<Message> pullHistory(String sessionKey, Long lastSeqId, int limit) {
+        return messageMapper.findBySessionAndSeq(sessionKey, lastSeqId, limit);
+    }
+
+    /**
+     * 拉取用户离线消息。
+     */
+    public List<Message> pullOffline(Long userId) {
+        return messageMapper.findUnreadMessages(userId, 100);
+    }
+
+    /**
+     * 标记消息已读。
+     */
+    public void markRead(Long messageId) {
+        Message msg = new Message();
+        msg.setId(messageId);
+        msg.setIsRead(1);
+        messageMapper.updateById(msg);
+    }
+
+    /**
+     * 清除未读数。
+     */
+    public void clearUnread(Long userId, Long fromUid) {
+        String unreadKey = "im:unread:" + userId + ":" + fromUid;
+        redisTemplate.delete(unreadKey);
+    }
+
+    /**
+     * 获取未读数。
+     */
+    public Long getUnreadCount(Long userId, Long fromUid) {
+        String unreadKey = "im:unread:" + userId + ":" + fromUid;
+        Object val = redisTemplate.opsForValue().get(unreadKey);
+        return val != null ? Long.parseLong(val.toString()) : 0L;
+    }
+
+    private Message findDuplicate(String sessionKey, Long fromUid, String msgId) {
+        LambdaQueryWrapper<Message> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Message::getSessionKey, sessionKey)
+                .eq(Message::getFromUid, fromUid)
+                .eq(Message::getMsgId, msgId);
+        return messageMapper.selectOne(wrapper);
+    }
+}

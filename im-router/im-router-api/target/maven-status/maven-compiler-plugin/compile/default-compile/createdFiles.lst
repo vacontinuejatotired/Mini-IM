@@ -1,0 +1,4 @@
+com\miniim\router\RouteMode.class
+com\miniim\router\MessageReceiver.class
+com\miniim\router\MessageRouter.class
+com\miniim\router\MessageRouter$RouteResult.class

@@ -1,0 +1,5 @@
+com\miniim\transport\TransportServer.class
+com\miniim\transport\TransportType.class
+com\miniim\transport\TransportServer$TransportException.class
+com\miniim\transport\MessageListener.class
+com\miniim\transport\Session.class

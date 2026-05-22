@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.miniim</groupId>
+        <artifactId>mini-im</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>im-gateway</artifactId>
+    <packaging>jar</packaging>
+
+    <dependencies>
+        <!-- API dependencies only — 不依赖具体实现 -->
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-transport-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-protocol-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-codec-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-router-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-registry-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-user</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-message</artifactId>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,4 @@
+com\miniim\message\entity\Message.class
+com\miniim\message\entity\Message$MessageBuilder.class
+com\miniim\message\mapper\MessageMapper.class
+com\miniim\message\service\MessageService.class

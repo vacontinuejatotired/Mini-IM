@@ -1,0 +1,5 @@
+com\miniim\transport\netty\NettyTransportServer$1.class
+com\miniim\transport\netty\NettyTransportServer$ImServerHandler.class
+com\miniim\transport\netty\NettyTransportAutoConfiguration.class
+com\miniim\transport\netty\NettySession.class
+com\miniim\transport\netty\NettyTransportServer.class

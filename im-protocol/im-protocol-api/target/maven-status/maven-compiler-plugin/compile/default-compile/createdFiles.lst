@@ -1,0 +1,6 @@
+com\miniim\protocol\MessageProtocol$ProtocolException.class
+com\miniim\protocol\ImMessage$ImMessageBuilder.class
+com\miniim\protocol\ImMessage.class
+com\miniim\protocol\MessageProtocol.class
+com\miniim\protocol\ProtocolType.class
+com\miniim\protocol\MessageType.class

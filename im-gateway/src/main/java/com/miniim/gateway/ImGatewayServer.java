@@ -1,0 +1,246 @@
+package com.miniim.gateway;
+
+import com.miniim.codec.MessageCodec;
+import com.miniim.common.Constants;
+import com.miniim.message.service.MessageService;
+import com.miniim.protocol.ImMessage;
+import com.miniim.protocol.MessageType;
+import com.miniim.registry.ServiceRegistry;
+import com.miniim.router.MessageRouter;
+import com.miniim.transport.MessageListener;
+import com.miniim.transport.Session;
+import com.miniim.transport.TransportServer;
+import com.miniim.user.service.UserService;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * IM 网关核心 — 负责连接生命周期管理、消息接收分发、心跳处理。
+ * 只依赖 API 接口，不依赖任何具体实现。
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ImGatewayServer implements MessageListener {
+
+    private final TransportServer transportServer;
+    private final MessageCodec messageCodec;
+    private final MessageRouter messageRouter;
+    private final ServiceRegistry serviceRegistry;
+    private final UserService userService;
+    private final MessageService messageService;
+
+    @PostConstruct
+    public void init() {
+        transportServer.setMessageListener(this);
+        transportServer.start();
+
+        // 注册消息路由接收器（分布式模式下接收其他节点路由来的消息）
+        messageRouter.registerReceiver(this::onRoutedMessage);
+
+        log.info("IM Gateway started — transport={}, router={}",
+                transportServer.getType(), messageRouter.getMode());
+    }
+
+    @PreDestroy
+    public void destroy() {
+        transportServer.shutdown();
+    }
+
+    /**
+     * 收到 Transport 层的原始字节回调。
+     */
+    @Override
+    public void onMessage(Session session, byte[] payload) {
+        try {
+            ImMessage message = messageCodec.decode(session, payload);
+            handleMessage(session, message);
+        } catch (Exception e) {
+            log.error("Failed to decode message from session {}", session.getSessionId(), e);
+        }
+    }
+
+    /**
+     * 处理解码后的消息。
+     */
+    private void handleMessage(Session session, ImMessage message) {
+        MessageType type = message.getType();
+
+        switch (type) {
+            case AUTH -> handleAuth(session, message);
+            case CHAT -> handleChat(session, message);
+            case PING -> handlePing(session);
+            case PULL -> handlePull(session, message);
+            default -> log.warn("Unknown message type: {}", type);
+        }
+    }
+
+    /**
+     * 鉴权处理：验证 JWT，绑定 userId。
+     */
+    private void handleAuth(Session session, ImMessage message) {
+        try {
+            Long userId = userService.getUserIdFromToken(message.getContent());
+            if (userId == null) {
+                sendError(session, "auth_failed", "Invalid token");
+                session.close();
+                return;
+            }
+
+            session.setAuthenticated(userId);
+            userService.setOnline(userId, "local");
+
+            // 发送 ACK
+            sendAck(session, message.getMsgId());
+
+            // 推送离线消息
+            pushOfflineMessages(session, userId);
+
+            log.info("User authenticated: userId={}, session={}", userId, session.getSessionId());
+        } catch (Exception e) {
+            log.error("Auth error for session {}", session.getSessionId(), e);
+            sendError(session, "auth_error", e.getMessage());
+            session.close();
+        }
+    }
+
+    /**
+     * 聊天消息处理：落库 → 路由 → ACK。
+     */
+    private void handleChat(Session session, ImMessage message) {
+        if (!session.isAuthenticated()) {
+            sendError(session, "not_authenticated", "Please authenticate first");
+            return;
+        }
+
+        message.setFromUid(session.getUserId());
+        message.setSessionKey(ImMessage.buildSessionKey(message.getFromUid(), message.getToUid()));
+        message.setTimestamp(System.currentTimeMillis());
+
+        // 1. 持久化并分配 seqId
+        ImMessage persisted = messageService.persist(message);
+
+        // 2. 立即 ACK（含 seqId）
+        sendAck(session, persisted.getMsgId());
+
+        // 3. 通过 Router 路由到目标用户
+        final String msgId = persisted.getMsgId();
+        messageRouter.route(persisted)
+                .thenAccept(result -> {
+                    if (result.isSuccess()) {
+                        log.debug("Message routed: msgId={}", msgId);
+                    } else {
+                        log.warn("Message route failed: msgId={}, reason={}",
+                                msgId, result.getDetail());
+                    }
+                });
+    }
+
+    /**
+     * 心跳处理。
+     */
+    private void handlePing(Session session) {
+        ImMessage pong = ImMessage.builder()
+                .msgId("pong-" + System.currentTimeMillis())
+                .type(MessageType.PONG)
+                .timestamp(System.currentTimeMillis())
+                .build();
+
+        byte[] payload = messageCodec.encode(session, pong);
+        transportServer.sendTo(session.getSessionId(), payload);
+    }
+
+    /**
+     * 拉取离线/历史消息。
+     */
+    private void handlePull(Session session, ImMessage message) {
+        if (!session.isAuthenticated()) {
+            sendError(session, "not_authenticated", "Please authenticate first");
+            return;
+        }
+
+        Long userId = session.getUserId();
+        var messages = messageService.pullOffline(userId);
+
+        for (var msg : messages) {
+            ImMessage imMsg = ImMessage.builder()
+                    .msgId(msg.getMsgId())
+                    .fromUid(msg.getFromUid())
+                    .toUid(msg.getToUid())
+                    .seqId(msg.getSeqId())
+                    .sessionKey(msg.getSessionKey())
+                    .content(msg.getContent())
+                    .type(MessageType.CHAT)
+                    .timestamp(System.currentTimeMillis())
+                    .build();
+
+            byte[] payload = messageCodec.encode(session, imMsg);
+            transportServer.sendTo(session.getSessionId(), payload);
+        }
+
+        log.debug("Pushed {} offline messages to userId={}", messages.size(), userId);
+    }
+
+    /**
+     * 收到其他节点路由来的消息，通过本节点 Transport 推送给目标用户。
+     */
+    private void onRoutedMessage(ImMessage message) {
+        byte[] payload = messageCodec.encode(null, message);
+        transportServer.sendToUser(message.getToUid(), payload)
+                .thenAccept(v -> log.debug("Routed message delivered: msgId={}", message.getMsgId()))
+                .exceptionally(e -> {
+                    log.debug("Target user {} offline for routed msg {}", message.getToUid(), message.getMsgId());
+                    return null;
+                });
+    }
+
+    private void pushOfflineMessages(Session session, Long userId) {
+        var messages = messageService.pullOffline(userId);
+        for (var msg : messages) {
+            ImMessage imMsg = ImMessage.builder()
+                    .msgId(msg.getMsgId())
+                    .fromUid(msg.getFromUid())
+                    .toUid(msg.getToUid())
+                    .seqId(msg.getSeqId())
+                    .sessionKey(msg.getSessionKey())
+                    .content(msg.getContent())
+                    .type(MessageType.CHAT)
+                    .timestamp(System.currentTimeMillis())
+                    .build();
+
+            byte[] payload = messageCodec.encode(session, imMsg);
+            transportServer.sendTo(session.getSessionId(), payload);
+        }
+        log.info("Pushed {} offline messages to userId={}", messages.size(), userId);
+    }
+
+    private void sendAck(Session session, String msgId) {
+        ImMessage ack = ImMessage.builder()
+                .msgId(msgId)
+                .type(MessageType.ACK)
+                .timestamp(System.currentTimeMillis())
+                .build();
+        byte[] payload = messageCodec.encode(session, ack);
+        transportServer.sendTo(session.getSessionId(), payload);
+    }
+
+    private void sendError(Session session, String code, String message) {
+        ImMessage error = ImMessage.builder()
+                .msgId("err-" + System.currentTimeMillis())
+                .type(MessageType.SYSTEM)
+                .content("{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}")
+                .build();
+        byte[] payload = messageCodec.encode(session, error);
+        transportServer.sendTo(session.getSessionId(), payload);
+    }
+
+    public Collection<Session> getActiveSessions() {
+        return transportServer.getActiveSessions();
+    }
+}
