@@ -1,8 +1,0 @@
-com\miniim\user\service\UserService.class
-com\miniim\user\entity\User.class
-com\miniim\user\controller\UserController.class
-com\miniim\user\mapper\UserMapper.class
-com\miniim\user\util\JwtUtil.class
-com\miniim\user\entity\User$UserBuilder.class
-com\miniim\user\controller\UserController$LoginRequest.class
-com\miniim\user\controller\UserController$RegisterRequest.class

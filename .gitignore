@@ -1,0 +1,41 @@
+# Maven
+target/
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+bin/
+*.swp
+*.swo
+*~
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Log
+*.log
+logs/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Temp
+tmp/
+temp/
+*.tmp

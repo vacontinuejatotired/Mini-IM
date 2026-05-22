@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini-IM 测试客户端</title>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --card: #fff;
+    --primary: #409eff;
+    --text: #303133;
+    --sub: #909399;
+    --border: #e4e7ed;
+    --bubble-me: #95ec69;
+    --bubble-you: #fff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  /* ---- 登录面板 ---- */
+  .login-panel {
+    width: 380px;
+    padding: 40px 32px;
+    background: var(--card);
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    text-align: center;
+  }
+  .login-panel h2 {
+    font-size: 20px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .login-panel .sub {
+    font-size: 13px;
+    color: var(--sub);
+    margin-bottom: 24px;
+  }
+  .login-panel input {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .login-panel input:focus { border-color: var(--primary); }
+  .login-panel button {
+    width: 100%;
+    padding: 10px 0;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity .2s;
+  }
+  .login-panel button:hover { opacity: .85; }
+  .btn-login { background: var(--primary); color: #fff; margin-bottom: 8px; }
+  .btn-register { background: #fff; color: var(--primary); border: 1px solid var(--primary) !important; }
+  .tip { font-size: 12px; color: var(--sub); margin-top: 8px; }
+
+  /* ---- 聊天面板 ---- */
+  .chat-panel {
+    display: none;
+    width: 720px;
+    height: 560px;
+    background: var(--card);
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .chat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-header .me {
+    font-size: 14px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .chat-header .status {
+    font-size: 12px;
+    color: #67c23a;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chat-header .status::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #67c23a;
+    display: inline-block;
+  }
+  .chat-header .status.offline { color: #f56c6c; }
+  .chat-header .status.offline::before { background: #f56c6c; }
+
+  .msg-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #f8f9fa;
+  }
+  .msg-row { display: flex; }
+  .msg-row.me { justify-content: flex-end; }
+  .bubble {
+    max-width: 65%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.55;
+    word-break: break-all;
+  }
+  .msg-row.me .bubble {
+    background: #d4e9ff;
+    border-top-right-radius: 2px;
+  }
+  .msg-row.you .bubble {
+    background: var(--bubble-you);
+    border-top-left-radius: 2px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  }
+  .msg-row .info {
+    font-size: 11px;
+    color: var(--sub);
+    margin-top: 2px;
+  }
+  .msg-row.me .info { text-align: right; }
+  .msg-row.system {
+    justify-content: center;
+  }
+  .msg-row.system .bubble {
+    background: #e9e9eb;
+    color: var(--sub);
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 4px;
+  }
+
+  .chat-input-area {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+  }
+  .chat-input-area select {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    min-width: 80px;
+  }
+  .chat-input-area input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+  }
+  .chat-input-area input:focus { border-color: var(--primary); }
+  .chat-input-area button {
+    padding: 10px 20px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity .2s;
+  }
+  .chat-input-area button:hover { opacity: .85; }
+</style>
+</head>
+<body>
+
+<!-- ========== 登录面板 ========== -->
+<div class="login-panel" id="loginPanel">
+  <h2>Mini-IM</h2>
+  <p class="sub">分布式 IM 测试客户端</p>
+  <input type="text" id="serverUrl" placeholder="服务地址 (默认 http://localhost:8080)" value="http://localhost:8080">
+  <input type="text" id="loginUser" placeholder="用户名">
+  <input type="password" id="loginPass" placeholder="密码">
+  <button class="btn-login" onclick="doLogin()">登录</button>
+  <button class="btn-register" onclick="doRegister()">注册</button>
+  <input type="text" id="targetUid" placeholder="对方用户 ID（数字）" style="margin-top:16px" value="2">
+  <p class="tip">先注册 → 再登录。换一个用户名/ID 模拟对方。</p>
+</div>
+
+<!-- ========== 聊天面板 ========== -->
+<div class="chat-panel" id="chatPanel">
+  <div class="chat-header">
+    <span class="me" id="myName"></span>
+    <span class="status" id="connStatus">已连接</span>
+    <span style="font-size:12px;color:var(--sub)">对方UID: <b id="showTarget"></b></span>
+  </div>
+  <div class="msg-list" id="msgList"></div>
+  <div class="chat-input-area">
+    <input type="text" id="msgInput" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendMsg()">
+    <button onclick="sendMsg()">发送</button>
+  </div>
+</div>
+
+<script>
+// ==================== 配置 ====================
+let token = "";
+let myUid = null;
+let myName = "";
+
+// ==================== REST API ====================
+async function doRegister() {
+  const base = getBaseUrl();
+  const user = $("loginUser").value.trim();
+  const pass = $("loginPass").value.trim();
+  if (!user || !pass) return alert("请输入用户名和密码");
+
+  try {
+    const res = await fetch(base + "/api/user/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: user, password: pass, nickname: user })
+    });
+    const data = await res.json();
+    if (data.code === 0) {
+      addSysMsg("注册成功，请登录");
+    } else {
+      addSysMsg("注册失败: " + data.message);
+    }
+  } catch (e) {
+    addSysMsg("连接失败: " + e.message);
+  }
+}
+
+async function doLogin() {
+  const base = getBaseUrl();
+  const user = $("loginUser").value.trim();
+  const pass = $("loginPass").value.trim();
+  if (!user || !pass) return alert("请输入用户名和密码");
+
+  try {
+    const res = await fetch(base + "/api/user/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: user, password: pass })
+    });
+    const data = await res.json();
+    if (data.code === 0) {
+      token = data.data;
+      myName = user;
+      $("myName").innerText = user;
+      $("showTarget").innerText = $("targetUid").value.trim() || "?";
+      $("loginPanel").style.display = "none";
+      $("chatPanel").style.display = "flex";
+      addSysMsg("登录成功，正在连接...");
+      connectWebSocket();
+    } else {
+      alert("登录失败: " + data.message);
+    }
+  } catch (e) {
+    alert("连接失败: " + e.message);
+  }
+}
+
+// ==================== WebSocket ====================
+let ws = null;
+let reconnectTimer = null;
+
+function connectWebSocket() {
+  const base = getBaseUrl();
+  const wsUrl = base.replace("http", "ws") + "/ws";
+  ws = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    $("connStatus").innerText = "已连接";
+    $("connStatus").className = "status";
+    // 发送鉴权消息
+    const authMsg = {
+      msgId: genMsgId(),
+      type: "AUTH",
+      content: token,
+      timestamp: Date.now()
+    };
+    ws.send(JSON.stringify(authMsg));
+    addSysMsg("WebSocket 已连接，已发送鉴权");
+    startPing();
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      handleMessage(msg);
+    } catch (e) {
+      addSysMsg("解析消息失败: " + e.message);
+    }
+  };
+
+  ws.onclose = () => {
+    $("connStatus").innerText = "已断开";
+    $("connStatus").className = "status offline";
+    addSysMsg("WebSocket 断开，3 秒后重连...");
+    stopPing();
+    scheduleReconnect();
+  };
+
+  ws.onerror = () => {
+    // onclose 会紧随其后触发
+  };
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectTimer = setInterval(() => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      clearInterval(reconnectTimer);
+      reconnectTimer = null;
+      return;
+    }
+    addSysMsg("正在重连...");
+    connectWebSocket();
+    clearInterval(reconnectTimer);
+    reconnectTimer = null;
+  }, 3000);
+}
+
+// ==================== 心跳 ====================
+let pingInterval = null;
+function startPing() {
+  stopPing();
+  pingInterval = setInterval(() => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        msgId: "ping-" + Date.now(),
+        type: "PING",
+        timestamp: Date.now()
+      }));
+    }
+  }, 30000);
+}
+function stopPing() {
+  if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
+}
+
+// ==================== 消息处理 ====================
+function handleMessage(msg) {
+  switch (msg.type) {
+    case "ACK":
+      // 服务端已确认，可以忽略
+      break;
+    case "CHAT":
+      addBubble(msg, msg.fromUid === myUid ? "me" : "you");
+      break;
+    case "PONG":
+      break;
+    case "SYSTEM":
+      addSysMsg("系统: " + (msg.content || ""));
+      break;
+    default:
+      addSysMsg("未知消息类型: " + msg.type);
+  }
+}
+
+function sendMsg() {
+  const input = $("msgInput");
+  const content = input.value.trim();
+  if (!content) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    addSysMsg("未连接，无法发送");
+    return;
+  }
+
+  const targetUid = parseInt($("targetUid").value.trim());
+  if (!targetUid) return alert("请输入对方用户 ID");
+
+  const msg = {
+    msgId: genMsgId(),
+    type: "CHAT",
+    toUid: targetUid,
+    content: content,
+    timestamp: Date.now()
+  };
+
+  ws.send(JSON.stringify(msg));
+  // 乐观渲染
+  msg.fromUid = myUid;
+  addBubble(msg, "me");
+  input.value = "";
+}
+
+// ==================== UI ====================
+function addBubble(msg, side) {
+  const div = document.createElement("div");
+  div.className = "msg-row " + side;
+  const time = new Date(msg.timestamp).toLocaleTimeString("zh-CN", { hour12: false });
+  div.innerHTML = `<div>
+    <div class="bubble">${esc(msg.content)}</div>
+    <div class="info">${time}  seq:${msg.seqId || "-"}</div>
+  </div>`;
+  $("msgList").appendChild(div);
+  $("msgList").scrollTop = $("msgList").scrollHeight;
+}
+
+function addSysMsg(text) {
+  const div = document.createElement("div");
+  div.className = "msg-row system";
+  div.innerHTML = `<div class="bubble">${esc(text)}</div>`;
+  $("msgList").appendChild(div);
+  $("msgList").scrollTop = $("msgList").scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ==================== 工具 ====================
+function $(id) { return document.getElementById(id); }
+function genMsgId() { return crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2); }
+function getBaseUrl() { return $("serverUrl").value.trim().replace(/\/+$/, ""); }
+</script>
+</body>
+</html>

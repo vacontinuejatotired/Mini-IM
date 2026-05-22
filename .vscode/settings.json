@@ -1,3 +1,4 @@
 {
-    "java.configuration.updateBuildConfiguration": "interactive"
+    "java.jdt.ls.vmargs": "-Xmx8192m",
+    "java.debug.settings.onBuildFailureProceed": true
 }

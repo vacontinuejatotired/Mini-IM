@@ -16,9 +16,9 @@ public class JwtUtil {
     private final SecretKey key;
     private final long expiration;
 
-    public JwtUtil(@Value("${im.jwt.secret:mini-im-default-secret-key-2024}") String secret,
+    public JwtUtil(@Value("${im.jwt.secret:}") String secret,
                    @Value("${im.jwt.expiration:86400000}") long expiration) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.key = buildKey(secret);
         this.expiration = expiration;
     }
 
@@ -68,5 +68,32 @@ public class JwtUtil {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**
+     * 构建密钥：优先使用配置值，未配置时生成随机 256-bit 密钥。
+     * 配置值若长度不足 32 字节，通过 SHA-256 哈希扩展到 256-bit。
+     */
+    private static SecretKey buildKey(String secret) {
+        byte[] bytes;
+        if (secret == null || secret.isEmpty()) {
+            // 无配置时生成随机密钥（每次重启变化，仅开发用）
+            return Jwts.SIG.HS256.key().build();
+        }
+        bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            // 密钥太短，SHA-256 哈希扩展到 32 字节
+            bytes = sha256(bytes);
+        }
+        return Keys.hmacShaKeyFor(bytes);
+    }
+
+    private static byte[] sha256(byte[] input) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            return md.digest(input);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
