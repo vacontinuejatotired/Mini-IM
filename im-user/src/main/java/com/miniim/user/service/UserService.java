@@ -64,6 +64,7 @@ public class UserService {
         }
 
         if (!encodePassword(password).equals(user.getPassword())) {
+            log.warn("User {} password {} error", username,password);
             throw new BizException(ErrorCode.USER_PASSWORD_ERROR);
         }
 

@@ -5,6 +5,8 @@ import com.miniim.transport.Session;
 import com.miniim.transport.TransportServer;
 import com.miniim.transport.TransportType;
 import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -20,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
+@Component
 public class WebSocketTransportServer implements TransportServer {
 
     private final Map<String, WsSession> sessions = new ConcurrentHashMap<>();

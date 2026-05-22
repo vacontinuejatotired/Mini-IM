@@ -12,7 +12,7 @@
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>${CONSOLE_PATTERN}</pattern>
-            <charset>UTF-8</charset>
+            <charset>GBK</charset>
         </encoder>
     </appender>
 
@@ -245,9 +245,13 @@
     <logger name="com.miniim.registry"  level="DEBUG" additivity="true"><appender-ref ref="ASYNC_REGISTRY"/></logger>
     <logger name="com.miniim.common"    level="DEBUG" additivity="true"><appender-ref ref="ASYNC_COMMON"/></logger>
 
-    <!-- Spring 框架日志级别 -->
+    <!-- Spring / MyBatis 框架日志 -->
     <logger name="org.springframework" level="INFO"/>
-    <logger name="org.mybatis" level="DEBUG"/>
+    <logger name="org.mybatis" level="WARN"/>
+    <logger name="com.baomidou.mybatisplus" level="WARN"/>
+    <!-- SQL 日志会以 Mapper 类名为 logger name，自动进入对应模块的日志文件 -->
+    <logger name="com.miniim.message.mapper" level="DEBUG"/>
+    <logger name="com.miniim.user.mapper" level="DEBUG"/>
 
     <!-- ========== Root ========== -->
     <root level="INFO">
