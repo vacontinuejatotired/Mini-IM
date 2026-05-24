@@ -16,3 +16,4 @@ im:
 logging:
   level:
     com.miniim: DEBUG
+    org.springframework.web.servlet.resource.ResourceHttpRequestHandler: OFF

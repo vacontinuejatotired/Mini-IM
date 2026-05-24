@@ -35,7 +35,7 @@ MessageCodec.decode() → ImMessage
     │
     ▼
 根据 MessageType 分发：
-    ├── AUTH  → 验证 JWT → 绑定 userId → 推送离线消息
+    ├── AUTH  → 验证 JWT → transportServer.bindUser(userId, sessionId) → 推送离线消息
     ├── CHAT  → persist() → ACK → route()
     ├── PING  → 回复 PONG
     └── PULL  → pullOffline() → 逐条推送

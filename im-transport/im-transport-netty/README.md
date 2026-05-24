@@ -6,7 +6,7 @@ Netty 传输层实现，适合高并发生产环境。
 
 | 类 | 说明 |
 |---|---|
-| `NettyTransportServer` | TransportServer 的 Netty 实现，基于 NIO |
+| `NettyTransportServer` | TransportServer 的 Netty 实现，基于 NIO（`bindUser`/`unbindUser` 为 `public` `@Override`） |
 | `NettySession` | Session 实现，包装 Netty `Channel` |
 | `NettyTransportAutoConfiguration` | `im.transport.type=netty` 时自动装配 |
 

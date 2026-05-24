@@ -6,7 +6,7 @@
 
 | 类 | 说明 |
 |---|---|
-| `DirectMessageRouter` | 先回调 receiver（触发落库），再通过 Transport 直接推送给目标 |
+| `DirectMessageRouter` | 仅回调 receiver（触发落库），发送由 Gateway 在 `onRoutedMessage` 中完成 |
 | `DirectRouterAutoConfiguration` | `im.router.type=direct` 时自动装配（默认） |
 
 ## 装配条件
@@ -23,13 +23,17 @@ Gateway 收到消息
     ▼
 DirectMessageRouter.route(msg)
     │
-    ├─→ receiver.onReceive(msg)   ← 触发 MessageService.persist()
+    └─→ receiver.onReceive(msg)   ← 触发 MessageService.persist()
+
+Gateway.onRoutedMessage()
     │
-    └─→ transportServer.sendToUser(toUid)
+    └─→ codec.encode() → transportServer.sendToUser(toUid, payload)
          │
          ├─ 在线 → 直接推送
          └─ 离线 → 忽略（消息已落库）
 ```
+
+Router 不再持有 TransportServer 引用，职责简化为"回调 receiver 完成业务处理"，发送逻辑统一由 Gateway 在 `onRoutedMessage` 中执行。
 
 ## 局限
 
