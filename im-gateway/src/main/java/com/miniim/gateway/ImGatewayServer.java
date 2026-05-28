@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -73,16 +74,21 @@ public class ImGatewayServer implements MessageListener {
         MessageType type = message.getType();
 
         switch (type) {
+            //鉴权逻辑应该在建立连接之前处理
+            //避免后续重复鉴权
             case AUTH -> handleAuth(session, message);
             case CHAT -> handleChat(session, message);
             case PING -> handlePing(session);
-            case PULL -> handlePull(session, message);
+            //拉取消息不属于该层职责，应该由消息服务层处理
+            // case PULL -> handlePull(session, message);
             default -> log.warn("Unknown message type: {}", type);
         }
     }
 
     /**
      * 鉴权处理：验证 JWT，绑定 userId。
+     * 鉴权应该在建立连接之前处理，避免后续重复鉴权
+     *连接建立之后再推送消息
      */
     private void handleAuth(Session session, ImMessage message) {
         try {
@@ -92,16 +98,24 @@ public class ImGatewayServer implements MessageListener {
                 session.close();
                 return;
             }
-
+            if(session.getUserId() != userId) {
+                sendError(session, "auth_failed", "user id not match session id");
+                session.close();
+                return;
+            }
             session.setAuthenticated(userId);
             transportServer.bindUser(userId, session.getSessionId());
+            //这里最好不直接用mysql做在线状态更新，因为mysql的写入性能会下降
+            //异步批量写redis，避免阻塞主线程，此业务不强要求实时一致
             userService.setOnline(userId, "local");
 
             // 发送 ACK
             sendAck(session, message.getMsgId());
 
             // 推送离线消息
-            pushOfflineMessages(session, userId);
+            //这里需要作为异步操作，因为推送离线消息可能会阻塞主线程
+            //这个异步可能写的不太对,我没写过这种类型的异步
+            CompletableFuture.runAsync(() -> pushOfflineMessages(session, userId));
 
             log.info("User authenticated: userId={}, session={}", userId, session.getSessionId());
         } catch (Exception e) {
@@ -109,6 +123,10 @@ public class ImGatewayServer implements MessageListener {
             sendError(session, "auth_error", e.getMessage());
             session.close();
         }
+        //每次finally那后面的消息怎么发，本来建立一次连接做长期使用的
+        // finally {
+        //     session.close();
+        // }
     }
 
     /**
@@ -125,6 +143,7 @@ public class ImGatewayServer implements MessageListener {
         message.setTimestamp(System.currentTimeMillis());
 
         // 1. 持久化并分配 seqId
+        //感觉这里分配消息id有点不合理，如果是网络问题导致的重发，那岂不是会拿到一个新的seqId，如果前一条网络波动导致发送延迟的消息又发过来了，那另一个客户端是不是能拿到两条重复的消息呢
         ImMessage persisted = messageService.persist(message);
 
         // 2. 立即 ACK（含 seqId）
@@ -165,27 +184,12 @@ public class ImGatewayServer implements MessageListener {
             sendError(session, "not_authenticated", "Please authenticate first");
             return;
         }
-
-        Long userId = session.getUserId();
-        var messages = messageService.pullOffline(userId);
-
-        for (var msg : messages) {
-            ImMessage imMsg = ImMessage.builder()
-                    .msgId(msg.getMsgId())
-                    .fromUid(msg.getFromUid())
-                    .toUid(msg.getToUid())
-                    .seqId(msg.getSeqId())
-                    .sessionKey(msg.getSessionKey())
-                    .content(msg.getContent())
-                    .type(MessageType.CHAT)
-                    .timestamp(System.currentTimeMillis())
-                    .build();
-
+        List<ImMessage> imMessages = messageService.handlePull(session, message);
+        for (var imMsg : imMessages) {
             byte[] payload = messageCodec.encode(session, imMsg);
             transportServer.sendTo(session.getSessionId(), payload);
         }
-
-        log.debug("Pushed {} offline messages to userId={}", messages.size(), userId);
+        log.debug("Pushed {} messages to userId={}", imMessages.size(), session.getUserId());
     }
 
     /**
@@ -220,7 +224,9 @@ public class ImGatewayServer implements MessageListener {
         }
         log.info("Pushed {} offline messages to userId={}", messages.size(), userId);
     }
-
+    /**
+     * 异步发送 ACK 消息给会话。
+     */
     private void sendAck(Session session, String msgId) {
         ImMessage ack = ImMessage.builder()
                 .msgId(msgId)
@@ -230,8 +236,10 @@ public class ImGatewayServer implements MessageListener {
         byte[] payload = messageCodec.encode(session, ack);
         transportServer.sendTo(session.getSessionId(), payload);
     }
-
-    private void sendError(Session session, String code, String message) {
+    /**
+     * 发送错误消息给会话。
+     */
+    public void sendError(Session session, String code, String message) {
         ImMessage error = ImMessage.builder()
                 .msgId("err-" + System.currentTimeMillis())
                 .type(MessageType.SYSTEM)

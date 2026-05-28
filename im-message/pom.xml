@@ -24,6 +24,18 @@
             <artifactId>im-protocol-api</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-transport-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-codec-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-gateway</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
         </dependency>

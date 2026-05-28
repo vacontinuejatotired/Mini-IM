@@ -1,15 +1,22 @@
 package com.miniim.message.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.miniim.codec.MessageCodec;
+import com.miniim.gateway.ImGatewayServer;
 import com.miniim.message.entity.Message;
 import com.miniim.message.mapper.MessageMapper;
 import com.miniim.protocol.ImMessage;
+import com.miniim.protocol.MessageType;
+import com.miniim.transport.Session;
+import com.miniim.transport.TransportServer;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,7 +29,6 @@ public class MessageService {
     private final RedisTemplate<String, Object> redisTemplate;
 
     private static final String SEQ_KEY_PREFIX = "im:seq:";
-
     /**
      * 持久化消息并分配会话级 seqId。
      *
@@ -88,6 +94,7 @@ public class MessageService {
         Message msg = new Message();
         msg.setId(messageId);
         msg.setIsRead(1);
+        //TODO这里绝对需要优化，不能直接更新数据库
         messageMapper.updateById(msg);
     }
 
@@ -108,6 +115,37 @@ public class MessageService {
         return val != null ? Long.parseLong(val.toString()) : 0L;
     }
 
+    /**
+     * 拉取离线/历史消息。
+     * 时机设置在认证之后再推消息
+     * @return 离线消息列表,由transportServer处理
+     */
+    public List<ImMessage> handlePull(Session session, ImMessage message) {
+        // if (!session.isAuthenticated()) {
+        //     imGatewayServer.sendError(session, "not_authenticated", "Please authenticate first");
+        //     return new ArrayList<>();
+        // }
+        Long userId = session.getUserId();
+        var messages = pullOffline(userId);
+        List<ImMessage> imMessages = new ArrayList<>();
+        for (var msg : messages) {
+            ImMessage imMsg = ImMessage.builder()
+                    .msgId(msg.getMsgId())
+                    .fromUid(msg.getFromUid())
+                    .toUid(msg.getToUid())
+                    .seqId(msg.getSeqId())
+                    .sessionKey(msg.getSessionKey())
+                    .content(msg.getContent())
+                    .type(MessageType.CHAT)
+                    .timestamp(System.currentTimeMillis())
+                    .build();
+            // byte[] payload = messageCodec.encode(session, imMsg);
+            // transportServer.sendTo(session.getSessionId(), payload);
+            imMessages.add(imMsg);
+        }
+        log.debug("get {} offline messages to userId={}", imMessages.size(), userId);
+        return imMessages;
+    }
     private Message findDuplicate(String sessionKey, Long fromUid, String msgId) {
         LambdaQueryWrapper<Message> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Message::getSessionKey, sessionKey)
