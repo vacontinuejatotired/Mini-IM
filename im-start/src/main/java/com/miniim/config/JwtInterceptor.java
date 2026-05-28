@@ -36,7 +36,11 @@ public class JwtInterceptor implements HandlerInterceptor {
         request.setAttribute("userId", userId);
         return true;
     }
-
+    /**
+     * 从请求头中提取 JWT 令牌
+     * @param request
+     * @return JWT 令牌
+     */
     private String extractToken(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {

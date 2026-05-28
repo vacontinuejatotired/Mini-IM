@@ -35,8 +35,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class NettyTransportServer implements TransportServer {
 
+    // 会话管理
     private final Map<String, NettySession> sessions = new ConcurrentHashMap<>();
+    // 用户会话映射
     private final Map<Long, String> userSessionMap = new ConcurrentHashMap<>();
+    // 通道 ID 会话话 ID 映射
     private final Map<ChannelId, String> channelToSessionId = new ConcurrentHashMap<>();
 
     private MessageListener messageListener;
