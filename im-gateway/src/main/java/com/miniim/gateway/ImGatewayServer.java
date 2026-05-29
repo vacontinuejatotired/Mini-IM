@@ -145,6 +145,8 @@ public class ImGatewayServer implements MessageListener {
 
         // 1. 持久化并分配 seqId
         //感觉这里分配消息id有点不合理，如果是网络问题导致的重发，那岂不是会拿到一个新的seqId，如果前一条网络波动导致发送延迟的消息又发过来了，那另一个客户端是不是能拿到两条重复的消息呢
+        //这里得看下层实现，实际上第一次尝试插入的数据如果成功会产生一个唯一的msgID，后续第二条数据插入会因为唯一索引失败，因此并不会导致重复消息
+        
         ImMessage persisted = messageService.persist(message);
 
         // 2. 立即 ACK（含 seqId）

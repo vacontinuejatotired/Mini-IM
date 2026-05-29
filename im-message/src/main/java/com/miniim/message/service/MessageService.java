@@ -53,8 +53,12 @@ public class MessageService {
                 .build();
 
         try {
+            //直接插入未免太吃数据库性能了
+            //不考虑先落库redis，然后批量插mysql吗？
+            //TODO这里绝对需要优化，不能直接更新数据库
             messageMapper.insert(entity);
-        } catch (Exception e) {
+            //异常这里不止唯一索引冲突，还有其他异常，比如数据库连接异常等
+        } catch ( Exception e) {
             // 唯一索引冲突 → 消息重复，查询已有记录返回
             Message existing = findDuplicate(msg.getSessionKey(), msg.getFromUid(), msg.getMsgId());
             if (existing != null) {
@@ -146,8 +150,13 @@ public class MessageService {
         log.debug("get {} offline messages to userId={}", imMessages.size(), userId);
         return imMessages;
     }
+    /**
+     * 查找重复消息。
+     */
     private Message findDuplicate(String sessionKey, Long fromUid, String msgId) {
         LambdaQueryWrapper<Message> wrapper = new LambdaQueryWrapper<>();
+        //可以考虑建索引,session_key,from_uid,msg_id
+        //select * from message where session_key=? and from_uid=? and msg_id=? limit 1;
         wrapper.eq(Message::getSessionKey, sessionKey)
                 .eq(Message::getFromUid, fromUid)
                 .eq(Message::getMsgId, msgId);
