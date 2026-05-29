@@ -98,11 +98,12 @@ public class ImGatewayServer implements MessageListener {
                 session.close();
                 return;
             }
-            if(session.getUserId() != userId) {
-                sendError(session, "auth_failed", "user id not match session id");
-                session.close();
-                return;
-            }
+            //还没绑定呢，sessionUserId为null
+            // if(session.getUserId() != userId) {
+            //     sendError(session, "auth_failed", "user id not match session id");
+            //     session.close();
+            //     return;
+            // }
             session.setAuthenticated(userId);
             transportServer.bindUser(userId, session.getSessionId());
             //这里最好不直接用mysql做在线状态更新，因为mysql的写入性能会下降
