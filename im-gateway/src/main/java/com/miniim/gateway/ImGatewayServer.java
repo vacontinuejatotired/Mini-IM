@@ -63,7 +63,7 @@ public class ImGatewayServer implements MessageListener {
             ImMessage message = messageCodec.decode(session, payload);
             handleMessage(session, message);
         } catch (Exception e) {
-            log.error("Failed to decode message from session {}", session.getSessionId(), e);
+            log.error("Failed to handle message from session {}: {}", session.getSessionId(), e.getMessage(), e);
         }
     }
 
@@ -73,14 +73,12 @@ public class ImGatewayServer implements MessageListener {
     private void handleMessage(Session session, ImMessage message) {
         MessageType type = message.getType();
 
+        log.info("Received message: type={}, msgId={}, session={}", type, message.getMsgId(), session.getSessionId());
+
         switch (type) {
-            //鉴权逻辑应该在建立连接之前处理
-            //避免后续重复鉴权
             case AUTH -> handleAuth(session, message);
             case CHAT -> handleChat(session, message);
             case PING -> handlePing(session);
-            //拉取消息不属于该层职责，应该由消息服务层处理
-            // case PULL -> handlePull(session, message);
             default -> log.warn("Unknown message type: {}", type);
         }
     }
@@ -143,26 +141,31 @@ public class ImGatewayServer implements MessageListener {
         message.setSessionKey(ImMessage.buildSessionKey(message.getFromUid(), message.getToUid()));
         message.setTimestamp(System.currentTimeMillis());
 
-        // 1. 持久化并分配 seqId
-        //感觉这里分配消息id有点不合理，如果是网络问题导致的重发，那岂不是会拿到一个新的seqId，如果前一条网络波动导致发送延迟的消息又发过来了，那另一个客户端是不是能拿到两条重复的消息呢
-        //这里得看下层实现，实际上第一次尝试插入的数据如果成功会产生一个唯一的msgID，后续第二条数据插入会因为唯一索引失败，因此并不会导致重复消息
-        
-        ImMessage persisted = messageService.persist(message);
+        log.info("Handling CHAT: from={}, to={}, sessionKey={}, msgId={}",
+                message.getFromUid(), message.getToUid(), message.getSessionKey(), message.getMsgId());
 
-        // 2. 立即 ACK（含 seqId）
-        sendAck(session, persisted.getMsgId());
+        try {
+            // 1. 持久化并分配 seqId
+            ImMessage persisted = messageService.persist(message);
 
-        // 3. 通过 Router 路由到目标用户
-        final String msgId = persisted.getMsgId();
-        messageRouter.route(persisted)
-                .thenAccept(result -> {
-                    if (result.isSuccess()) {
-                        log.debug("Message routed: msgId={}", msgId);
-                    } else {
-                        log.warn("Message route failed: msgId={}, reason={}",
-                                msgId, result.getDetail());
-                    }
-                });
+            // 2. 立即 ACK（含 seqId）
+            sendAck(session, persisted.getMsgId());
+
+            // 3. 通过 Router 路由到目标用户
+            final String msgId = persisted.getMsgId();
+            messageRouter.route(persisted)
+                    .thenAccept(result -> {
+                        if (result.isSuccess()) {
+                            log.debug("Message routed: msgId={}", msgId);
+                        } else {
+                            log.warn("Message route failed: msgId={}, reason={}",
+                                    msgId, result.getDetail());
+                        }
+                    });
+        } catch (Exception e) {
+            log.error("Failed to persist/route message msgId={}: {}", message.getMsgId(), e.getMessage(), e);
+            sendError(session, "msg_failed", "消息处理失败: " + e.getMessage());
+        }
     }
 
     /**
