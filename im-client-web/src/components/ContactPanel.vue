@@ -1,89 +1,81 @@
 <template>
   <div class="contact-panel">
-    <!-- 面板头部 -->
-    <div class="panel-header">
-      <span class="panel-title">会话</span>
-      <el-button
-        circle
-        size="small"
-        :icon="Plus"
-        @click="showAddDialog = true"
-      />
+    <!-- 搜索 + 添加 -->
+    <div class="panel-toolbar">
+      <div class="search-wrap">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input
+          v-model="searchQuery"
+          class="search-input"
+          placeholder="搜索联系人..."
+          type="text"
+        />
+      </div>
+      <button class="btn-icon add-btn" title="添加联系人" @click="showAddDialog = true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
     </div>
 
-    <!-- 搜索 -->
-    <div class="search-box">
-      <el-input
-        v-model="searchQuery"
-        placeholder="搜索联系人..."
-        :prefix-icon="Search"
-        size="small"
-        clearable
-      />
-    </div>
-
-    <!-- 联系人列表 -->
-    <div class="contact-list" v-if="filteredContacts.length > 0">
+    <!-- DM 列表 -->
+    <div class="dm-list" v-if="filteredContacts.length > 0">
       <div
         v-for="contact in filteredContacts"
         :key="contact.uid"
-        class="contact-item"
+        class="dm-item"
         :class="{ active: store.activeUid === contact.uid }"
         @click="store.selectContact(contact.uid)"
       >
         <!-- 头像 -->
-        <div class="avatar" :class="{ online: true }">
-          {{ contact.nickname.charAt(0).toUpperCase() }}
-        </div>
+        <div class="dm-avatar">{{ contact.nickname.charAt(0).toUpperCase() }}</div>
 
-        <!-- 信息 -->
-        <div class="contact-info">
-          <div class="contact-name">
-            <span class="name">{{ contact.nickname }}</span>
-            <span class="uid">#{{ contact.uid }}</span>
+        <!-- 内容 -->
+        <div class="dm-content">
+          <div class="dm-top">
+            <span class="dm-name">{{ contact.nickname }}</span>
           </div>
-          <div class="contact-msg" v-if="contact.lastMsg">
+          <div class="dm-preview" v-if="contact.lastMsg">
             {{ contact.lastMsg }}
           </div>
         </div>
 
-        <!-- 未读标记 -->
-        <div class="contact-meta">
-          <el-badge :value="contact.unread" :hidden="!contact.unread" class="badge" />
+        <!-- Meta -->
+        <div class="dm-meta">
+          <span class="dm-time" v-if="contact.lastTime">{{ contact.lastTime }}</span>
+          <div class="dm-unread" v-if="contact.unread">{{ contact.unread }}</div>
         </div>
       </div>
     </div>
 
     <!-- 空状态 -->
-    <div class="empty-state" v-else>
-      <MessageBox style="width:40px;height:40px;color:var(--text-muted)" />
+    <div class="dm-empty" v-else>
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted);opacity:0.4;">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
       <p>{{ searchQuery ? '没有匹配的联系人' : '暂无会话' }}</p>
-      <p class="empty-hint" v-if="!searchQuery">点击右上角 + 添加联系人</p>
+      <button v-if="!searchQuery" class="link-btn" @click="showAddDialog = true">
+        添加第一个联系人
+      </button>
     </div>
 
     <!-- 添加联系人对话框 -->
-    <el-dialog
-      v-model="showAddDialog"
-      title="添加联系人"
-      width="340px"
-      :close-on-click-modal="false"
-    >
-      <el-form @submit.prevent>
-        <el-form-item label="用户 ID">
-          <el-input
-            v-model.number="newContactUid"
-            type="number"
-            placeholder="输入对方用户 ID"
-            @keyup.enter="addContact"
-          />
-        </el-form-item>
-        <el-form-item label="昵称（可选）">
-          <el-input v-model="newContactNick" placeholder="显示名称" />
-        </el-form-item>
-      </el-form>
+    <el-dialog v-model="showAddDialog" title="添加联系人" width="360px" :close-on-click-modal="false" top="30vh">
+      <div class="add-dialog-body">
+        <div class="field">
+          <label class="field-label">用户 ID</label>
+          <input v-model.number="newContactUid" type="number" placeholder="输入对方用户 ID" />
+        </div>
+        <div class="field">
+          <label class="field-label">显示名称</label>
+          <input v-model="newContactNick" type="text" placeholder="给自己看的备注名" />
+        </div>
+      </div>
       <template #footer>
-        <el-button @click="showAddDialog = false">取消</el-button>
-        <el-button type="primary" @click="addContact">确认</el-button>
+        <button class="btn btn-ghost" @click="showAddDialog = false">取消</button>
+        <button class="btn btn-primary" @click="addContact">确认添加</button>
       </template>
     </el-dialog>
   </div>
@@ -91,7 +83,6 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, MessageBox } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useChatStore } from '../stores/chat.js'
 
@@ -132,141 +123,195 @@ function addContact() {
 
 <style scoped>
 .contact-panel {
-  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--bg-secondary);
-  border-right: 1px solid var(--border);
+  min-height: 0;
 }
 
-.panel-header {
+/* ---------- 工具栏 ---------- */
+.panel-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 16px 12px;
+  gap: 8px;
+  padding: 8px 12px;
 }
 
-.panel-title {
-  font-size: 16px;
-  font-weight: 700;
+.search-wrap {
+  flex: 1;
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 36px;
+  background: var(--bg-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  font-size: 13px;
   color: var(--text-primary);
 }
 
-.search-box {
-  padding: 0 12px 8px;
+.search-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-hover);
 }
 
-.search-box :deep(.el-input__wrapper) {
-  background: var(--bg-tertiary) !important;
-  border-radius: 20px;
+.search-input::placeholder {
+  color: var(--text-muted);
 }
 
-.contact-list {
+.add-btn {
+  flex-shrink: 0;
+}
+
+/* ---------- DM 列表 ---------- */
+.dm-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px;
+  padding: 0 8px 8px;
 }
 
-.contact-item {
+.dm-item {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
   border-radius: var(--radius);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--transition);
+  animation: fadeIn 0.2s ease-out;
 }
 
-.contact-item:hover {
+.dm-item:hover {
   background: var(--bg-hover);
 }
 
-.contact-item.active {
-  background: var(--accent-soft);
+.dm-item.active {
+  background: var(--bg-active);
 }
 
-.avatar {
+.dm-avatar {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  border-radius: var(--radius-full);
+  background: var(--accent);
   color: #fff;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  position: relative;
 }
 
-.avatar.online::after {
-  content: '';
-  position: absolute;
-  bottom: 1px;
-  right: 1px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--success);
-  border: 2px solid var(--bg-secondary);
-}
-
-.contact-info {
+.dm-content {
   flex: 1;
   min-width: 0;
 }
 
-.contact-name {
+.dm-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   margin-bottom: 2px;
 }
 
-.name {
+.dm-name {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
-.uid {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.contact-msg {
-  font-size: 12px;
-  color: var(--text-muted);
+.dm-preview {
+  font-size: 13px;
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.contact-meta {
+.dm-meta {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
 
-.badge :deep(.el-badge__content) {
-  background: var(--danger);
-  border: none;
+.dm-time {
   font-size: 11px;
+  color: var(--text-muted);
 }
 
-.empty-state {
+.dm-unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- 空状态 ---------- */
+.dm-empty {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
   color: var(--text-muted);
   font-size: 13px;
 }
 
-.empty-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  opacity: 0.7;
+.link-btn {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.link-btn:hover {
+  color: var(--accent-hover);
+}
+
+/* ---------- 添加对话框 ---------- */
+.add-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.add-dialog-body .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.add-dialog-body .field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.add-dialog-body input {
+  width: 100%;
 }
 </style>

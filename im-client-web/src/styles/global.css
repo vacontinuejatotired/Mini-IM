@@ -1,41 +1,47 @@
-/* ====================================================
-   Mini-IM — Global Styles
-   A refined dark chat client with soft blue accents
-   ==================================================== */
+/* ═══════════════════════════════════════
+   Mini-IM — X Noir Theme
+   深色 · 干净 · 有质感
+   ═══════════════════════════════════════ */
+
+/* ---------- 设计 Token ---------- */
 
 :root {
-  --bg-primary: #1a1b1e;
-  --bg-secondary: #25262b;
-  --bg-tertiary: #2c2e33;
-  --bg-hover: #373a40;
-  --bg-active: #2f3136;
-
-  --text-primary: #e4e6eb;
-  --text-secondary: #b0b3b8;
-  --text-muted: #6c6f78;
-
-  --accent: #5b7cfa;
-  --accent-hover: #7b96ff;
-  --accent-soft: rgba(91, 124, 250, 0.12);
-  --accent-glow: rgba(91, 124, 250, 0.25);
-
-  --danger: #f56c6c;
-  --success: #67c23a;
-  --warning: #e6a23c;
-
-  --border: #36383f;
-  --border-light: #404249;
-  --radius: 10px;
-  --radius-sm: 6px;
+  --bg-primary: #000000;
+  --bg-secondary: #0a0a0a;
+  --bg-surface: #141414;
+  --bg-hover: #1d1d1d;
+  --bg-active: #262626;
+  --bg-overlay: rgba(0, 0, 0, 0.6);
+  --border: #2e2e2e;
+  --border-light: #3a3a3a;
+  --text-primary: #e7e9ea;
+  --text-secondary: #71767b;
+  --text-muted: #535353;
+  --accent: #ff6b35;
+  --accent-hover: #ff8255;
+  --accent-soft: rgba(255, 107, 53, 0.12);
+  --accent-soft-hover: rgba(255, 107, 53, 0.2);
+  --success: #00ba7c;
+  --danger: #f4212e;
+  --warning: #ffd166;
+  --radius-sm: 4px;
+  --radius: 8px;
   --radius-lg: 16px;
-
-  --shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
-
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --radius-full: 9999px;
+  --font: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
+  --transition: 0.15s ease;
+  --transition-slow: 0.3s ease;
 }
 
-* {
+/* ---------- 基础重置 ---------- */
+
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -48,78 +54,255 @@ html, body {
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
 }
 
 #app {
   height: 100%;
 }
 
-/* 自定义滚动条 */
+/* ---------- 滚动条 ---------- */
+
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  border-radius: var(--radius-full);
 }
 
-/* Element Plus 暗色适配 */
-.el-dialog {
-  --el-dialog-bg-color: var(--bg-secondary);
-  --el-dialog-title-font-size: 18px;
-  border: 1px solid var(--border);
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-light);
 }
-.el-dialog .el-dialog__title {
+
+/* ---------- 输入框（全局统一样式） ---------- */
+
+input,
+textarea {
+  font-family: var(--font);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+}
+
+input {
+  padding: 10px 14px;
+  height: 42px;
+}
+
+textarea {
+  padding: 10px 14px;
+  line-height: 1.5;
+  resize: none;
+}
+
+/* ---------- 按钮（全局统一样式） ---------- */
+
+button {
+  font-family: var(--font);
+  cursor: pointer;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  transition: all var(--transition);
+  background: transparent;
   color: var(--text-primary);
 }
 
-.el-input__wrapper {
-  background-color: var(--bg-tertiary) !important;
-  box-shadow: 0 0 0 1px var(--border) inset !important;
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
-.el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--border-light) inset !important;
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: var(--radius-full);
+  font-weight: 600;
+  font-size: 14px;
+  transition: all var(--transition);
 }
-.el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px var(--accent) inset !important;
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
 }
-.el-input__inner {
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  transition: all var(--transition);
+}
+
+.btn-icon:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* ---------- Element Plus 覆盖（保留弹窗/Toast 功能） ---------- */
+
+.el-overlay {
+  background: var(--bg-overlay) !important;
+}
+
+.el-dialog {
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.el-dialog__header {
+  padding: 20px 24px 0 !important;
+  font-family: var(--font) !important;
+}
+
+.el-dialog__title {
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
+  font-size: 17px !important;
+}
+
+.el-dialog__body {
+  padding: 20px 24px !important;
+  color: var(--text-secondary) !important;
+}
+
+.el-dialog__footer {
+  padding: 0 24px 20px !important;
+}
+
+.el-dialog__headerbtn {
+  color: var(--text-secondary) !important;
+}
+
+.el-dialog__headerbtn:hover {
   color: var(--text-primary) !important;
 }
 
+.el-message {
+  font-family: var(--font) !important;
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-surface) !important;
+  box-shadow: var(--shadow-lg) !important;
+  color: var(--text-primary) !important;
+}
+
+.el-message-box {
+  font-family: var(--font) !important;
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.el-message-box__title {
+  color: var(--text-primary) !important;
+}
+
+.el-message-box__message {
+  color: var(--text-secondary) !important;
+}
+
+.el-message-box__btns button {
+  font-family: var(--font) !important;
+}
+
 .el-button--primary {
-  --el-button-bg-color: var(--accent);
-  --el-button-border-color: var(--accent);
-  --el-button-hover-bg-color: var(--accent-hover);
-  --el-button-hover-border-color: var(--accent-hover);
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
 }
 
-.el-button--default {
-  --el-button-bg-color: var(--bg-tertiary);
-  --el-button-border-color: var(--border);
-  --el-button-text-color: var(--text-primary);
-  --el-button-hover-bg-color: var(--bg-hover);
-  --el-button-hover-border-color: var(--border-light);
-  --el-button-hover-text-color: var(--text-primary);
+.el-button--primary:hover {
+  background: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
 }
 
-/* 淡入动画 */
+/* ---------- 动画 ---------- */
+
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.fade-in {
-  animation: fadeIn 0.3s ease-out;
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-/* 消息气泡动画 */
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes pop {
+  0% { transform: scale(0.8); opacity: 0; }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
 @keyframes slideIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }

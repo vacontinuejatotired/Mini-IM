@@ -1,35 +1,41 @@
 <template>
   <div class="chat-layout">
-    <!-- 侧边栏 -->
+    <!-- 左侧 DM 列表 -->
     <aside class="sidebar">
-      <!-- 用户信息 -->
-      <div class="user-profile">
+      <!-- 用户资料 -->
+      <div class="user-card">
         <div class="user-avatar">
           {{ store.currentUser?.nickname?.charAt(0).toUpperCase() || '?' }}
         </div>
-        <div class="user-info">
+        <div class="user-meta">
           <div class="user-name">{{ store.currentUser?.nickname }}</div>
-          <div class="user-uid">UID: {{ store.currentUser?.uid }}</div>
+          <div class="user-sub">
+            <span class="status-indicator" :class="connClass" />
+            {{ connText }}
+          </div>
         </div>
-        <el-tooltip content="退出登录" placement="bottom">
-          <el-button
-            circle
-            size="small"
-            :icon="SwitchButton"
-            class="logout-btn"
-            @click="handleLogout"
-          />
-        </el-tooltip>
+        <button class="btn-icon logout-btn" title="退出登录" @click="handleLogout">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
       </div>
 
-      <!-- 连接状态 -->
-      <div class="conn-bar" :class="connClass">
-        <span class="conn-dot" />
-        <span class="conn-text">{{ connText }}</span>
-      </div>
-
-      <!-- 联系人 -->
+      <!-- 联系人面板 -->
       <ContactPanel />
+
+      <!-- 底部调试入口 -->
+      <div class="sidebar-footer">
+        <button class="debug-link" @click="$emit('open-trace')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          消息追踪
+          <span class="debug-badge">DEBUG</span>
+        </button>
+      </div>
     </aside>
 
     <!-- 主聊天区 -->
@@ -40,18 +46,15 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
-import { SwitchButton } from '@element-plus/icons-vue'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { computed } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { useChatStore, ConnectionState } from '../stores/chat.js'
-import wsManager from '../ws/index.js'
 import ContactPanel from '../components/ContactPanel.vue'
 import MessagePanel from '../components/MessagePanel.vue'
 
-const emit = defineEmits(['logout'])
+const emit = defineEmits(['logout', 'open-trace'])
 const store = useChatStore()
 
-// 连接状态 → CSS 类名映射
 const STATUS_CLASS = {
   [ConnectionState.CONNECTED]: 'online',
   [ConnectionState.CONNECTING]: 'connecting',
@@ -60,7 +63,6 @@ const STATUS_CLASS = {
   [ConnectionState.DISCONNECTED]: 'offline',
 }
 
-// 连接状态 → 展示文本映射
 const STATUS_LABEL = {
   [ConnectionState.CONNECTED]: '已连接',
   [ConnectionState.CONNECTING]: '连接中...',
@@ -69,70 +71,8 @@ const STATUS_LABEL = {
   [ConnectionState.DISCONNECTED]: '未连接',
 }
 
-const connClass = computed(() =>
-  STATUS_CLASS[store.connectionStatus] || 'offline'
-)
-
-const connText = computed(() =>
-  STATUS_LABEL[store.connectionStatus] || '未连接'
-)
-
-// 注册 WebSocket 事件
-const unsubscribes = []
-
-onMounted(() => {
-  // 收到聊天消息
-  unsubscribes.push(
-    wsManager.on('chat', (msg) => {
-      store.pushMessage(msg)
-    })
-  )
-
-  // 消息 ACK 确认
-  unsubscribes.push(
-    wsManager.on('ack', (msg) => {
-      store.confirmAck(msg)
-    })
-  )
-
-  // 系统/错误消息 → 展示给用户
-  unsubscribes.push(
-    wsManager.on('system', (msg) => {
-      let text = msg.content
-      // 尝试解析 JSON 格式的 error
-      try {
-        const parsed = JSON.parse(msg.content)
-        text = parsed.message || parsed.code || text
-      } catch { /* 纯文本 */ }
-      ElMessage.error('系统消息: ' + text)
-    })
-  )
-
-  // 连接状态变化
-  unsubscribes.push(
-    wsManager.on('disconnected', () => {
-      ElMessage.warning('WebSocket 已断开，正在重连...')
-    })
-  )
-
-  unsubscribes.push(
-    wsManager.on('reconnecting', (attempt) => {
-      if (attempt > 1) {
-        ElMessage.info(`正在重连 (第 ${attempt} 次)...`)
-      }
-    })
-  )
-
-  unsubscribes.push(
-    wsManager.on('reconnect_failed', () => {
-      ElMessage.error('重连失败，请刷新页面重新登录')
-    })
-  )
-})
-
-onUnmounted(() => {
-  unsubscribes.forEach(fn => fn())
-})
+const connClass = computed(() => STATUS_CLASS[store.connectionStatus] || 'offline')
+const connText = computed(() => STATUS_LABEL[store.connectionStatus] || '未连接')
 
 async function handleLogout() {
   try {
@@ -140,12 +80,12 @@ async function handleLogout() {
       confirmButtonText: '退出',
       cancelButtonText: '取消',
       type: 'info',
+      center: true,
+      roundButton: true,
     })
     store.logout()
     emit('logout')
-  } catch {
-    // 取消
-  }
+  } catch { /* 取消 */ }
 }
 </script>
 
@@ -156,8 +96,9 @@ async function handleLogout() {
   background: var(--bg-primary);
 }
 
+/* ---------- 侧边栏 ---------- */
 .sidebar {
-  width: 300px;
+  width: 320px;
   display: flex;
   flex-direction: column;
   background: var(--bg-secondary);
@@ -165,21 +106,22 @@ async function handleLogout() {
   flex-shrink: 0;
 }
 
-.user-profile {
+/* ---------- 用户卡片 ---------- */
+.user-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--border);
 }
 
 .user-avatar {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
   color: #fff;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -187,7 +129,7 @@ async function handleLogout() {
   flex-shrink: 0;
 }
 
-.user-info {
+.user-meta {
   flex: 1;
   min-width: 0;
 }
@@ -196,53 +138,55 @@ async function handleLogout() {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
+  line-height: 1.3;
 }
 
-.user-uid {
-  font-size: 11px;
-  color: var(--text-muted);
+.user-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.logout-btn {
+/* 状态指示器 */
+.status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   flex-shrink: 0;
 }
 
-.conn-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  font-size: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.conn-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.conn-bar.online {
-  color: var(--success);
-}
-.conn-bar.online .conn-dot {
+.status-indicator.online {
   background: var(--success);
   box-shadow: 0 0 6px var(--success);
 }
 
-.conn-bar.connecting {
-  color: var(--warning);
-}
-.conn-bar.connecting .conn-dot {
+.status-indicator.connecting {
   background: var(--warning);
   animation: pulse 1s infinite;
 }
 
-.conn-bar.offline {
-  color: var(--text-muted);
-}
-.conn-bar.offline .conn-dot {
+.status-indicator.offline {
   background: var(--text-muted);
+}
+
+.logout-btn {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.logout-btn:hover {
+  color: var(--danger);
+  background: rgba(244, 33, 46, 0.1);
+}
+
+/* ---------- 主聊天区 ---------- */
+.main-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 @keyframes pulse {
@@ -250,8 +194,37 @@ async function handleLogout() {
   50% { opacity: 0.3; }
 }
 
-.main-area {
-  flex: 1;
-  min-width: 0;
+/* ---------- 底部调试入口 ---------- */
+.sidebar-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.debug-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: all var(--transition);
+}
+
+.debug-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.debug-badge {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  margin-left: auto;
 }
 </style>

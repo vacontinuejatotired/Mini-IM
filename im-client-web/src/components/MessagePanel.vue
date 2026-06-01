@@ -1,30 +1,32 @@
 <template>
-  <div class="message-panel" ref="panelRef">
-    <!-- 空状态 -->
-    <div class="empty-chat" v-if="!store.activeContact">
+  <div class="message-panel">
+    <!-- 空状态 — 未选中会话 -->
+    <div class="empty-state" v-if="!store.activeContact">
       <div class="empty-icon">
-        <ChatDotSquare style="width:64px;height:64px;color:var(--text-muted)" />
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
       </div>
-      <p class="empty-title">选择一个联系人开始聊天</p>
-      <p class="empty-desc">左侧点击或添加联系人</p>
+      <p class="empty-title">选择一个联系人</p>
+      <p class="empty-desc">从左侧选择会话开始聊天</p>
     </div>
 
-    <!-- 消息列表 -->
+    <!-- 会话界面 -->
     <template v-else>
       <!-- 会话头部 -->
       <div class="chat-header">
         <div class="chat-with">
-          <div class="avatar-sm">
+          <div class="chat-avatar">
             {{ store.activeContact.nickname.charAt(0).toUpperCase() }}
           </div>
-          <div>
+          <div class="chat-info">
             <div class="chat-name">{{ store.activeContact.nickname }}</div>
-            <div class="chat-uid">UID: {{ store.activeContact.uid }}</div>
+            <div class="chat-sub">
+              <span class="chat-dot" :class="store.isConnected ? 'online' : 'offline'" />
+              {{ store.isConnected ? '在线' : '离线' }}
+              <span class="chat-uid">UID {{ store.activeContact.uid }}</span>
+            </div>
           </div>
-        </div>
-        <div class="header-status">
-          <span class="status-dot" />
-          {{ store.isConnected ? '在线' : '离线' }}
         </div>
       </div>
 
@@ -34,17 +36,26 @@
           v-for="msg in store.activeMessages"
           :key="msg.msgId"
           class="msg-row"
-          :class="isMe(msg) ? 'me' : 'you'"
+          :class="isMe(msg) ? 'sent' : 'received'"
         >
-          <div class="bubble-wrapper">
-            <div class="bubble" :class="{ confirmed: msg.confirmed }">
+          <!-- 对方消息显示头像 -->
+          <div class="msg-avatar" v-if="!isMe(msg)">
+            {{ store.activeContact.nickname.charAt(0).toUpperCase() }}
+          </div>
+
+          <div class="msg-body">
+            <div class="msg-bubble">
               {{ msg.content }}
             </div>
             <div class="msg-meta">
               <span class="msg-time">{{ formatTime(msg.timestamp) }}</span>
               <span v-if="msg.seqId" class="msg-seq">#{{ msg.seqId }}</span>
-              <span v-if="isMe(msg) && !msg.confirmed" class="msg-pending">发送中...</span>
-              <span v-if="isMe(msg) && msg.confirmed" class="msg-done">✓ 已送达</span>
+              <span v-if="isMe(msg) && msg.confirmed" class="msg-status sent">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+              <span v-if="isMe(msg) && !msg.confirmed" class="msg-status pending">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" opacity="0.5"><circle cx="12" cy="12" r="10"/></svg>
+              </span>
             </div>
           </div>
         </div>
@@ -58,14 +69,11 @@
 
 <script setup>
 import { ref, nextTick, watch } from 'vue'
-import { ChatDotSquare } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 import { useChatStore } from '../stores/chat.js'
 import MessageInput from './MessageInput.vue'
 
 const store = useChatStore()
 const msgListRef = ref(null)
-const panelRef = ref(null)
 
 const isMe = (msg) => msg.fromUid === store.currentUser?.uid
 
@@ -75,9 +83,7 @@ function formatTime(ts) {
   const pad = (n) => String(n).padStart(2, '0')
   const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
-  // 今天
   if (d.toDateString() === now.toDateString()) return hm
-  // 今年
   if (d.getFullYear() === now.getFullYear()) {
     return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`
   }
@@ -85,10 +91,7 @@ function formatTime(ts) {
 }
 
 function handleSend(content) {
-  if (!store.activeContact) {
-    ElMessage.warning('请先选择联系人')
-    return
-  }
+  if (!store.activeContact) return
   store.sendMessage(store.activeContact.uid, content)
 }
 
@@ -112,8 +115,8 @@ watch(
   background: var(--bg-primary);
 }
 
-/* 空状态 */
-.empty-chat {
+/* ══════ 空状态 ══════ */
+.empty-state {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -123,27 +126,28 @@ watch(
 }
 
 .empty-icon {
-  opacity: 0.3;
+  opacity: 0.25;
+  color: var(--text-muted);
+  margin-bottom: 4px;
 }
 
 .empty-title {
   font-size: 16px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-weight: 500;
 }
 
 .empty-desc {
   font-size: 13px;
   color: var(--text-muted);
-  opacity: 0.6;
 }
 
-/* 会话头部 */
+/* ══════ 会话头部 ══════ */
 .chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
 }
@@ -154,17 +158,22 @@ watch(
   gap: 10px;
 }
 
-.avatar-sm {
+.chat-avatar {
   width: 36px;
   height: 36px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  border-radius: var(--radius-full);
+  background: var(--accent);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.chat-info {
+  line-height: 1.3;
 }
 
 .chat-name {
@@ -173,52 +182,87 @@ watch(
   color: var(--text-primary);
 }
 
-.chat-uid {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.header-status {
+.chat-sub {
   font-size: 12px;
-  color: var(--success);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-.status-dot {
+.chat-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+}
+
+.chat-dot.online {
   background: var(--success);
 }
 
-/* 消息列表 */
+.chat-dot.offline {
+  background: var(--text-muted);
+}
+
+.chat-uid {
+  color: var(--text-muted);
+}
+
+/* ══════ 消息列表 ══════ */
 .msg-list {
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .msg-row {
   display: flex;
-  animation: slideIn 0.25s ease-out;
+  gap: 8px;
+  max-width: 70%;
+  animation: slideIn 0.2s ease-out;
 }
 
-.msg-row.me {
-  justify-content: flex-end;
+.msg-row.sent {
+  align-self: flex-end;
+  flex-direction: row-reverse;
 }
 
-.bubble-wrapper {
-  max-width: 66%;
+.msg-row.received {
+  align-self: flex-start;
 }
 
-.bubble {
+/* 消息头像 */
+.msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.msg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.msg-row.sent .msg-body {
+  align-items: flex-end;
+}
+
+/* 气泡 */
+.msg-bubble {
   padding: 10px 16px;
-  border-radius: 18px;
   font-size: 14px;
   line-height: 1.55;
   word-break: break-word;
@@ -226,45 +270,53 @@ watch(
   position: relative;
 }
 
-.msg-row.me .bubble {
-  background: linear-gradient(135deg, var(--accent), #6d8cff);
+.msg-row.sent .msg-bubble {
+  background: var(--accent);
   color: #fff;
-  border-bottom-right-radius: 4px;
+  border-radius: 18px 18px 4px 18px;
 }
 
-.msg-row.you .bubble {
-  background: var(--bg-tertiary);
+.msg-row.received .msg-bubble {
+  background: var(--bg-surface);
   color: var(--text-primary);
-  border-bottom-left-radius: 4px;
+  border-radius: 18px 18px 18px 4px;
+  border: 1px solid var(--border);
 }
 
+/* Meta */
 .msg-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 3px;
+  gap: 4px;
   padding: 0 4px;
   font-size: 11px;
   color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--transition);
 }
 
-.msg-row.me .msg-meta {
+.msg-row:hover .msg-meta {
+  opacity: 1;
+}
+
+.msg-row.sent .msg-meta {
   justify-content: flex-end;
 }
 
 .msg-seq {
-  color: var(--accent);
   font-family: monospace;
   font-size: 10px;
 }
 
-.msg-pending {
-  color: var(--warning);
-  font-size: 11px;
+.msg-status {
+  display: inline-flex;
 }
 
-.msg-done {
+.msg-status.sent {
   color: var(--success);
-  font-size: 11px;
+}
+
+.msg-status.pending {
+  color: var(--text-muted);
 }
 </style>
