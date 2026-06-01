@@ -91,6 +91,11 @@ public class ImGatewayServer implements MessageListener {
      *连接建立之后再推送消息
      */
     private void handleAuth(Session session, ImMessage message) {
+        log.debug("Processing AUTH: session={}, content={}",
+                session.getSessionId(),
+                message.getContent() != null
+                        ? message.getContent().substring(0, Math.min(20, message.getContent().length())) + "..."
+                        : "null");
         try {
             Long userId = userService.getUserIdFromToken(message.getContent());
             if (userId == null) {

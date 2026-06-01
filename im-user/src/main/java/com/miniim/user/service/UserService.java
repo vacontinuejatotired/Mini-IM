@@ -67,7 +67,7 @@ public class UserService {
             log.warn("User {} password {} error", username,password);
             throw new BizException(ErrorCode.USER_PASSWORD_ERROR);
         }
-
+        log.info("User {} login success", username);
         return jwtUtil.generateToken(user.getId(), user.getUsername());
     }
 

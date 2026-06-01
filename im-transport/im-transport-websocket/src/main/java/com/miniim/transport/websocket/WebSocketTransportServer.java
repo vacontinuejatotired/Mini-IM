@@ -4,6 +4,8 @@ import com.miniim.transport.MessageListener;
 import com.miniim.transport.Session;
 import com.miniim.transport.TransportServer;
 import com.miniim.transport.TransportType;
+
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
@@ -27,6 +29,7 @@ public class WebSocketTransportServer implements TransportServer {
 
     private final Map<String, WsSession> sessions = new ConcurrentHashMap<>();
     private final Map<Long, String> userSessionMap = new ConcurrentHashMap<>();
+    
     private MessageListener messageListener;
     private volatile boolean running;
 
@@ -162,6 +165,7 @@ public class WebSocketTransportServer implements TransportServer {
         if (session != null && session.isAuthenticated()) {
             userSessionMap.remove(session.getUserId());
         }
+        
         log.debug("WebSocket disconnected: {} (status={})", sessionId, status);
     }
 
@@ -186,12 +190,16 @@ public class WebSocketTransportServer implements TransportServer {
      * 
      */
     public void onMessage(String sessionId, WebSocketMessage<?> message) {
-        if (messageListener == null)
+        if (messageListener == null) {
+            log.warn("Message dropped, messageListener not set for session {}", sessionId);
             return;
+        }
 
         WsSession session = sessions.get(sessionId);
-        if (session == null)
+        if (session == null) {
+            log.warn("Message dropped, session not found: {}", sessionId);
             return;
+        }
 
         byte[] payload;
         if (message instanceof TextMessage) {
