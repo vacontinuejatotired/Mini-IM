@@ -4,23 +4,28 @@ import wsManager from '../ws/index.js'
 
 const SESSION_KEY = 'mini-im-session'
 
+// 连接状态枚举（不再硬编码中文，UI 层根据状态决定展示）
+const ConnectionState = {
+  DISCONNECTED: 'disconnected',
+  CONNECTING: 'connecting',      // WebSocket 正在建立
+  AUTHENTICATING: 'authenticating', // 已连接，等待 ACK
+  CONNECTED: 'connected',        // 鉴权通过
+  RECONNECTING: 'reconnecting',  // 断线重连中
+}
+
+export { ConnectionState }
+
 export const useChatStore = defineStore('chat', () => {
   /* ---------- 状态 ---------- */
 
-  // 当前用户
-  const currentUser = ref(null)   // { uid, nickname, token }
-
-  // 连接状态
-  const connectionStatus = ref('disconnected')
-
-  // 联系人列表
+  const currentUser = ref(null)
+  const connectionStatus = ref(ConnectionState.DISCONNECTED)
   const contacts = ref([])
-
-  // 当前选中的联系人 UID
   const activeUid = ref(null)
-
-  // 消息 Map: key = sessionKey (uid1_uid2), value = ImMessage[]
   const messages = ref({})
+
+  // 全局 wsManager 事件监听器（只需注册一次）
+  let wsHandlersInitialized = false
 
   /* ---------- 计算属性 ---------- */
 
@@ -34,7 +39,7 @@ export const useChatStore = defineStore('chat', () => {
     return messages.value[key] || []
   })
 
-  const isConnected = computed(() => connectionStatus.value === 'connected')
+  const isConnected = computed(() => connectionStatus.value === ConnectionState.CONNECTED)
 
   /* ---------- localStorage 持久化 ---------- */
 
@@ -64,34 +69,60 @@ export const useChatStore = defineStore('chat', () => {
     localStorage.removeItem(SESSION_KEY)
   }
 
-  /* 自动持久化（currentUser 变化时保存） */
   watch(currentUser, (val) => {
     if (val) saveSession()
   }, { deep: true })
 
+  /* ---------- wsManager 事件绑定 ---------- */
+
+  function initWSHandlers() {
+    if (wsHandlersInitialized) return
+    wsHandlersInitialized = true
+
+    // WebSocket 连接已建立（TCP 层面），等待 AUTH 鉴权
+    wsManager.on('connected', () => {
+      connectionStatus.value = ConnectionState.AUTHENTICATING
+    })
+
+    // AUTH 鉴权成功
+    wsManager.on('authenticated', () => {
+      connectionStatus.value = ConnectionState.CONNECTED
+    })
+
+    // WebSocket 断开
+    wsManager.on('disconnected', () => {
+      // 如果当前是已连接或鉴权中状态，才切换为断开
+      // （避免覆盖 "connecting" 状态）
+      if (connectionStatus.value === ConnectionState.CONNECTED
+        || connectionStatus.value === ConnectionState.AUTHENTICATING) {
+        connectionStatus.value = ConnectionState.DISCONNECTED
+      }
+    })
+
+    // 正在重连
+    wsManager.on('reconnecting', () => {
+      connectionStatus.value = ConnectionState.RECONNECTING
+    })
+
+    // 重连失败（不再尝试）
+    wsManager.on('reconnect_failed', () => {
+      connectionStatus.value = ConnectionState.DISCONNECTED
+    })
+  }
+
   /* ---------- 操作 ---------- */
+
+  function startConnection(token) {
+    initWSHandlers()
+    connectionStatus.value = ConnectionState.CONNECTING
+    wsManager.connect(token)
+  }
 
   /** 登录成功后初始化 */
   async function initSession(user) {
     currentUser.value = user
-    connectionStatus.value = 'connecting'
     saveSession()
-
-    wsManager.connect(user.token)
-
-    // 等待 AUTH 的 ACK
-    const unsub = wsManager.on('ack', (msg) => {
-      wsManager.setAuthenticated()
-      connectionStatus.value = 'connected'
-      unsub()
-    })
-
-    // 超时保护
-    setTimeout(() => {
-      if (connectionStatus.value === 'connecting') {
-        connectionStatus.value = 'disconnected'
-      }
-    }, 10000)
+    startConnection(user.token)
   }
 
   /** 从 localStorage 恢复会话 */
@@ -104,29 +135,24 @@ export const useChatStore = defineStore('chat', () => {
       nickname: saved.nickname,
       token: saved.token,
     }
-    // 恢复联系人列表
     if (saved.contacts) {
       contacts.value = saved.contacts
     }
-    // 重新连接 WebSocket
-    connectionStatus.value = 'connecting'
 
-    wsManager.connect(saved.token)
+    startConnection(saved.token)
 
+    // 等待 AUTH 的 ACK（最多 15 秒）
     return new Promise((resolve) => {
-      const unsub = wsManager.on('ack', () => {
-        wsManager.setAuthenticated()
-        connectionStatus.value = 'connected'
+      const unsub = wsManager.on('authenticated', () => {
         unsub()
         resolve(true)
       })
-      // 15 秒超时 → 认为 token 过期
       setTimeout(() => {
-        if (connectionStatus.value === 'connecting') {
-          connectionStatus.value = 'disconnected'
-          logout() // 清理过期 session
-          resolve(false)
-        }
+        unsub()
+        if (!currentUser.value) return
+        // 超时 → token 过期，清理
+        logout()
+        resolve(false)
       }, 15000)
     })
   }
@@ -135,14 +161,13 @@ export const useChatStore = defineStore('chat', () => {
   function logout() {
     wsManager.disconnect()
     currentUser.value = null
-    connectionStatus.value = 'disconnected'
+    connectionStatus.value = ConnectionState.DISCONNECTED
     contacts.value = []
     activeUid.value = null
     messages.value = {}
     clearSession()
   }
 
-  /** 添加/更新联系人 */
   function upsertContact(uid, nickname) {
     const existing = contacts.value.find(c => c.uid === uid)
     if (existing) {
@@ -156,12 +181,6 @@ export const useChatStore = defineStore('chat', () => {
     return contact
   }
 
-  /** 获取或创建会话 key */
-  function getSessionKey(uid1, uid2) {
-    return buildSessionKey(uid1, uid2)
-  }
-
-  /** 选择联系人 */
   function selectContact(uid) {
     const contact = contacts.value.find(c => c.uid === uid)
     if (contact) {
@@ -170,7 +189,6 @@ export const useChatStore = defineStore('chat', () => {
     activeUid.value = uid
   }
 
-  /** 添加收到的新消息 */
   function pushMessage(msg) {
     if (!currentUser.value) return
 
@@ -179,7 +197,6 @@ export const useChatStore = defineStore('chat', () => {
       messages.value[key] = []
     }
 
-    // 去重（通过 msgId）
     if (messages.value[key].some(m => m.msgId === msg.msgId)) {
       return
     }
@@ -189,22 +206,18 @@ export const useChatStore = defineStore('chat', () => {
       timestamp: msg.timestamp || Date.now(),
     })
 
-    // 更新联系人最近消息
     const otherUid = msg.fromUid === currentUser.value.uid ? msg.toUid : msg.fromUid
     const contact = contacts.value.find(c => c.uid === otherUid)
     if (contact) {
       contact.lastMsg = msg.content
-      // 未读计数
       if (activeUid.value !== otherUid) {
         contact.unread++
       }
     }
   }
 
-  /** 发送消息 */
   function sendMessage(toUid, content) {
     if (!currentUser.value) return false
-
     if (!isConnected.value) {
       console.warn('[Chat] 未连接，无法发送')
       return false
@@ -220,12 +233,10 @@ export const useChatStore = defineStore('chat', () => {
       timestamp: Date.now(),
     }
 
-    // 乐观渲染
     pushMessage(msg)
     return wsManager.sendChat(toUid, content)
   }
 
-  /** 消息已确认（ACK），更新 seqId */
   function confirmAck(ackMsg) {
     for (const key in messages.value) {
       const list = messages.value[key]
@@ -239,19 +250,21 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   return {
+    // 状态
     currentUser,
     connectionStatus,
     contacts,
     activeUid,
     messages,
+    // 计算
     activeContact,
     activeMessages,
     isConnected,
+    // 操作
     initSession,
     restoreSession,
     logout,
     upsertContact,
-    getSessionKey,
     selectContact,
     pushMessage,
     sendMessage,

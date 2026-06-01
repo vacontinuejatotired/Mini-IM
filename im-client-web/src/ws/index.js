@@ -42,7 +42,8 @@ class WSManager {
   /* ---------- 生命周期 ---------- */
 
   connect(token) {
-    if (this._destroyed) return
+    // 重置销毁标志，支持重新连接（退出后再次登录的场景）
+    this._destroyed = false
     this.token = token
     this._doConnect()
   }
@@ -60,7 +61,6 @@ class WSManager {
   }
 
   _doConnect() {
-    if (this._destroyed) return
     this._clearTimers()
 
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -110,6 +110,10 @@ class WSManager {
   _handleMessage(msg) {
     switch (msg.type) {
       case 'ACK':
+        // 首次收到 ACK 说明 AUTH 成功（连接后的第一条消息服务端回的是 AUTH ACK）
+        if (!this.authenticated) {
+          this.setAuthenticated()
+        }
         this._emit('ack', msg)
         break
 

@@ -43,7 +43,7 @@
 import { computed, onMounted, onUnmounted } from 'vue'
 import { SwitchButton } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
-import { useChatStore } from '../stores/chat.js'
+import { useChatStore, ConnectionState } from '../stores/chat.js'
 import wsManager from '../ws/index.js'
 import ContactPanel from '../components/ContactPanel.vue'
 import MessagePanel from '../components/MessagePanel.vue'
@@ -51,22 +51,31 @@ import MessagePanel from '../components/MessagePanel.vue'
 const emit = defineEmits(['logout'])
 const store = useChatStore()
 
-const connClass = computed(() => {
-  switch (store.connectionStatus) {
-    case 'connected': return 'online'
-    case 'connecting': return 'connecting'
-    default: return 'offline'
-  }
-})
+// 连接状态 → CSS 类名映射
+const STATUS_CLASS = {
+  [ConnectionState.CONNECTED]: 'online',
+  [ConnectionState.CONNECTING]: 'connecting',
+  [ConnectionState.AUTHENTICATING]: 'connecting',
+  [ConnectionState.RECONNECTING]: 'connecting',
+  [ConnectionState.DISCONNECTED]: 'offline',
+}
 
-const connText = computed(() => {
-  switch (store.connectionStatus) {
-    case 'connected': return '已连接'
-    case 'connecting': return '连接中...'
-    case 'disconnected': return '未连接'
-    default: return '未连接'
-  }
-})
+// 连接状态 → 展示文本映射
+const STATUS_LABEL = {
+  [ConnectionState.CONNECTED]: '已连接',
+  [ConnectionState.CONNECTING]: '连接中...',
+  [ConnectionState.AUTHENTICATING]: '鉴权中...',
+  [ConnectionState.RECONNECTING]: '重连中...',
+  [ConnectionState.DISCONNECTED]: '未连接',
+}
+
+const connClass = computed(() =>
+  STATUS_CLASS[store.connectionStatus] || 'offline'
+)
+
+const connText = computed(() =>
+  STATUS_LABEL[store.connectionStatus] || '未连接'
+)
 
 // 注册 WebSocket 事件
 const unsubscribes = []
