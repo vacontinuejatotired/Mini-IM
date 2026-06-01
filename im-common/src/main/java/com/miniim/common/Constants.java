@@ -27,7 +27,7 @@ public final class Constants {
 
     /** Redis Key 前缀 */
     public static final String REDIS_PREFIX_ONLINE = "online:";
-    public static final String REDIS_PREFIX_UNREAD = "unread:";
+    public static final String REDIS_PREFIX_UNREAD = "im:unread:";
     public static final String REDIS_PREFIX_SEQ = "seq:";
     public static final String REDIS_PREFIX_NODE = "node:";
 

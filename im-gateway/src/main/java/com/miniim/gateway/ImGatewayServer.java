@@ -238,24 +238,40 @@ public class ImGatewayServer implements MessageListener {
     }
 
     private void pushOfflineMessages(Session session, Long userId) {
-        var messages = messageService.pullOffline(userId);
-        for (var msg : messages) {
-            ImMessage imMsg = ImMessage.builder()
-                    .msgId(msg.getMsgId())
-                    .fromUid(msg.getFromUid())
-                    .toUid(msg.getToUid())
-                    .seqId(msg.getSeqId())
-                    .sessionKey(msg.getSessionKey())
-                    .content(msg.getContent())
-                    .type(MessageType.CHAT)
-                    .timestamp(System.currentTimeMillis())
-                    .build();
+        try {
+            var messages = messageService.pullOffline(userId);
+            long maxSeqId = 0;
+            for (var msg : messages) {
+                ImMessage imMsg = ImMessage.builder()
+                        .msgId(msg.getMsgId())
+                        .fromUid(msg.getFromUid())
+                        .toUid(msg.getToUid())
+                        .seqId(msg.getSeqId())
+                        .sessionKey(msg.getSessionKey())
+                        .content(msg.getContent())
+                        .type(MessageType.CHAT)
+                        .timestamp(System.currentTimeMillis())
+                        .build();
 
-            byte[] payload = messageCodec.encode(session, imMsg);
-            transportServer.sendTo(session.getSessionId(), payload);
+                byte[] payload = messageCodec.encode(session, imMsg);
+                transportServer.sendTo(session.getSessionId(), payload);
+
+                if (msg.getSeqId() != null && msg.getSeqId() > maxSeqId) {
+                    maxSeqId = msg.getSeqId();
+                }
+            }
+
+            // 批量标记已读：只标记本次推送的 maxSeqId 以内的未读消息
+            if (maxSeqId > 0) {
+                messageService.markReadUpTo(userId, maxSeqId);
+            }
+
+            log.info("Pushed {} offline messages to userId={}", messages.size(), userId);
+        } catch (Exception e) {
+            log.error("Error pushing offline messages for userId={}: {}", userId, e.getMessage(), e);
         }
-        log.info("Pushed {} offline messages to userId={}", messages.size(), userId);
     }
+
     /**
      * 异步发送 ACK 消息给会话。
      */

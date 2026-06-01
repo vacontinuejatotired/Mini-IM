@@ -1,6 +1,7 @@
 package com.miniim.message.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.miniim.common.Constants;
 import com.miniim.message.entity.Message;
 import com.miniim.message.mapper.MessageMapper;
 import com.miniim.protocol.ImMessage;
@@ -65,8 +66,9 @@ public class MessageService {
         }
 
         // 更新未读数
-        String unreadKey = "im:unread:" + msg.getToUid() + ":" + msg.getFromUid();
+        String unreadKey = Constants.REDIS_PREFIX_UNREAD + msg.getToUid() + ":" + msg.getFromUid();
         redisTemplate.opsForValue().increment(unreadKey);
+        redisTemplate.expire(unreadKey, java.time.Duration.ofDays(30));
 
         msg.setSeqId(seqId);
         log.info("Message persisted: msgId={}, seqId={}, sessionKey={}, from={}, to={}",
@@ -103,7 +105,7 @@ public class MessageService {
      * 清除未读数。
      */
     public void clearUnread(Long userId, Long fromUid) {
-        String unreadKey = "im:unread:" + userId + ":" + fromUid;
+        String unreadKey = Constants.REDIS_PREFIX_UNREAD + userId + ":" + fromUid;
         redisTemplate.delete(unreadKey);
     }
 
@@ -111,9 +113,22 @@ public class MessageService {
      * 获取未读数。
      */
     public Long getUnreadCount(Long userId, Long fromUid) {
-        String unreadKey = "im:unread:" + userId + ":" + fromUid;
+        String unreadKey = Constants.REDIS_PREFIX_UNREAD + userId + ":" + fromUid;
         Object val = redisTemplate.opsForValue().get(unreadKey);
         return val != null ? Long.parseLong(val.toString()) : 0L;
+    }
+
+    /**
+     * 批量标记已读，使用 OFFLINE_MSG_BATCH_SIZE 作为单次上限。
+     * @return 更新的行数
+     */
+    public int markReadUpTo(Long userId, Long maxSeqId) {
+        int updated = messageMapper.markReadBatch(userId, maxSeqId, Constants.OFFLINE_MSG_BATCH_SIZE);
+        if (updated > 0) {
+            log.info("Marked {} messages as read for userId={} up to seqId={}",
+                    updated, userId, maxSeqId);
+        }
+        return updated;
     }
 
     /**
