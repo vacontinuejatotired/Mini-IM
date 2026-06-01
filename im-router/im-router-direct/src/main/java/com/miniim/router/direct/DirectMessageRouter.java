@@ -1,5 +1,6 @@
 package com.miniim.router.direct;
 
+import com.miniim.common.trace.MessageTracer;
 import com.miniim.protocol.ImMessage;
 import com.miniim.router.MessageReceiver;
 import com.miniim.router.MessageRouter;
@@ -16,6 +17,11 @@ import java.util.concurrent.CompletableFuture;
 public class DirectMessageRouter implements MessageRouter {
 
     private MessageReceiver receiver;
+    private final MessageTracer messageTracer;
+
+    public DirectMessageRouter(MessageTracer messageTracer) {
+        this.messageTracer = messageTracer;
+    }
 
     @Override
     public RouteMode getMode() {
@@ -26,9 +32,13 @@ public class DirectMessageRouter implements MessageRouter {
     public CompletableFuture<RouteResult> route(ImMessage message) {
         // 回调 ImGatewayServer.onRoutedMessage → 编码后通过 Transport 推送给目标用户
         if (receiver != null) {
+            messageTracer.record(message.getMsgId(), "ROUTED", "DirectMessageRouter",
+                    "toUid=" + message.getToUid());
             receiver.onReceive(message);
             return CompletableFuture.completedFuture(RouteResult.ok());
         }
+        messageTracer.record(message.getMsgId(), "FAILED", "DirectMessageRouter",
+                "no receiver registered");
         return CompletableFuture.completedFuture(RouteResult.fail("No receiver registered"));
     }
 
