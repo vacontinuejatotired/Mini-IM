@@ -161,11 +161,17 @@ public class WebSocketTransportServer implements TransportServer {
      */
     public void onConnectionClosed(String sessionId, CloseStatus status) {
         WsSession session = sessions.remove(sessionId);
-        // 这里加if的必要是什么？
+        // 可能已被 bindUser() 的 sessions.remove() 提前移除（返回 null）
         if (session != null && session.isAuthenticated()) {
-            userSessionMap.remove(session.getUserId());
+            // 只有当前 session 仍是用户的最新映射时才清理
+            String currentSessionId = userSessionMap.get(session.getUserId());
+            if (sessionId.equals(currentSessionId)) {
+                userSessionMap.remove(session.getUserId());
+            } else {
+                log.debug("Session {} already replaced by {}, skip userSessionMap removal",
+                        sessionId, currentSessionId);
+            }
         }
-        
         log.debug("WebSocket disconnected: {} (status={})", sessionId, status);
     }
 
@@ -228,7 +234,23 @@ public class WebSocketTransportServer implements TransportServer {
     // 绑定用户
     @Override
     public void bindUser(Long userId, String sessionId) {
-        userSessionMap.put(userId, sessionId);
+        if (userId == null || sessionId == null) {
+            log.warn("bindUser called with null params: userId={}, sessionId={}", userId, sessionId);
+            return;
+        }
+        try {
+            String oldSessionId = userSessionMap.put(userId, sessionId);
+            if (oldSessionId != null && !oldSessionId.equals(sessionId)) {
+                WsSession oldSession = sessions.remove(oldSessionId);
+                if (oldSession != null) {
+                    log.info("Closing old session {} for userId={} (replaced by {})",
+                            oldSessionId, userId, sessionId);
+                    oldSession.close();
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error binding userId={} to session={}: {}", userId, sessionId, e.getMessage(), e);
+        }
     }
 
     // 解绑用户

@@ -187,8 +187,13 @@ public class NettyTransportServer implements TransportServer {
             String sessionId = channelToSessionId.remove(ctx.channel().id());
             if (sessionId != null) {
                 NettySession session = sessions.remove(sessionId);
+                // 可能已被 bindUser() 的 sessions.remove() 提前移除
                 if (session != null && session.isAuthenticated()) {
-                    userSessionMap.remove(session.getUserId());
+                    // 只有当前 session 仍是用户的最新映射时才清理
+                    String currentSessionId = userSessionMap.get(session.getUserId());
+                    if (sessionId.equals(currentSessionId)) {
+                        userSessionMap.remove(session.getUserId());
+                    }
                 }
                 log.debug("Netty disconnected: {}", sessionId);
             }
@@ -219,7 +224,23 @@ public class NettyTransportServer implements TransportServer {
 
     @Override
     public void bindUser(Long userId, String sessionId) {
-        userSessionMap.put(userId, sessionId);
+        if (userId == null || sessionId == null) {
+            log.warn("bindUser called with null params: userId={}, sessionId={}", userId, sessionId);
+            return;
+        }
+        try {
+            String oldSessionId = userSessionMap.put(userId, sessionId);
+            if (oldSessionId != null && !oldSessionId.equals(sessionId)) {
+                NettySession oldSession = sessions.remove(oldSessionId);
+                if (oldSession != null) {
+                    log.info("Closing old Netty session {} for userId={} (replaced by {})",
+                            oldSessionId, userId, sessionId);
+                    oldSession.close();
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error binding userId={} to session={}: {}", userId, sessionId, e.getMessage(), e);
+        }
     }
 
     @Override
