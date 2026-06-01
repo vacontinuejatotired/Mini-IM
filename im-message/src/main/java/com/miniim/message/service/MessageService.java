@@ -1,14 +1,11 @@
 package com.miniim.message.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.miniim.codec.MessageCodec;
-import com.miniim.gateway.ImGatewayServer;
 import com.miniim.message.entity.Message;
 import com.miniim.message.mapper.MessageMapper;
 import com.miniim.protocol.ImMessage;
 import com.miniim.protocol.MessageType;
 import com.miniim.transport.Session;
-import com.miniim.transport.TransportServer;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -73,7 +69,8 @@ public class MessageService {
         redisTemplate.opsForValue().increment(unreadKey);
 
         msg.setSeqId(seqId);
-        log.debug("Message persisted: msgId={}, seqId={}", msg.getMsgId(), seqId);
+        log.info("Message persisted: msgId={}, seqId={}, sessionKey={}, from={}, to={}",
+                msg.getMsgId(), seqId, msg.getSessionKey(), msg.getFromUid(), msg.getToUid());
         return msg;
     }
 
