@@ -2,6 +2,7 @@ package com.miniim.gateway;
 
 import com.miniim.codec.MessageCodec;
 import com.miniim.common.Constants;
+import com.miniim.common.trace.MessageTracer;
 import com.miniim.message.service.MessageService;
 import com.miniim.protocol.ImMessage;
 import com.miniim.protocol.MessageType;
@@ -36,6 +37,7 @@ public class ImGatewayServer implements MessageListener {
     private final ServiceRegistry serviceRegistry;
     private final UserService userService;
     private final MessageService messageService;
+    private final MessageTracer messageTracer;
 
     @PostConstruct
     public void init() {
@@ -129,7 +131,7 @@ public class ImGatewayServer implements MessageListener {
     }
 
     /**
-     * 聊天消息处理：落库 → 路由 → ACK。
+     * 聊天消息处理：落库 → ACK → 路由。
      */
     private void handleChat(Session session, ImMessage message) {
         if (!session.isAuthenticated()) {
@@ -141,29 +143,38 @@ public class ImGatewayServer implements MessageListener {
         message.setSessionKey(ImMessage.buildSessionKey(message.getFromUid(), message.getToUid()));
         message.setTimestamp(System.currentTimeMillis());
 
+        String msgId = message.getMsgId();
         log.info("Handling CHAT: from={}, to={}, sessionKey={}, msgId={}",
-                message.getFromUid(), message.getToUid(), message.getSessionKey(), message.getMsgId());
+                message.getFromUid(), message.getToUid(), message.getSessionKey(), msgId);
+
+        // 追踪：解码完成 + 元数据
+        messageTracer.recordDecoded(msgId, message.getFromUid(), message.getToUid());
+        messageTracer.record(msgId, "AUTH_CHECKED", "ImGatewayServer", "userId=" + session.getUserId());
+        messageTracer.record(msgId, "ENRICHED", "ImGatewayServer", "sessionKey=" + message.getSessionKey());
 
         try {
             // 1. 持久化并分配 seqId
             ImMessage persisted = messageService.persist(message);
+            messageTracer.record(msgId, "PERSISTED", "ImGatewayServer", "seqId=" + persisted.getSeqId());
 
             // 2. 立即 ACK（含 seqId）
             sendAck(session, persisted.getMsgId());
+            messageTracer.record(msgId, "ACK_SENT", "ImGatewayServer", "");
 
             // 3. 通过 Router 路由到目标用户
-            final String msgId = persisted.getMsgId();
             messageRouter.route(persisted)
                     .thenAccept(result -> {
                         if (result.isSuccess()) {
                             log.debug("Message routed: msgId={}", msgId);
                         } else {
+                            messageTracer.record(msgId, "FAILED", "MessageRouter", result.getDetail());
                             log.warn("Message route failed: msgId={}, reason={}",
                                     msgId, result.getDetail());
                         }
                     });
         } catch (Exception e) {
-            log.error("Failed to persist/route message msgId={}: {}", message.getMsgId(), e.getMessage(), e);
+            messageTracer.record(msgId, "FAILED", "ImGatewayServer", e.getMessage());
+            log.error("Failed to persist/route message msgId={}: {}", msgId, e.getMessage(), e);
             sendError(session, "msg_failed", "消息处理失败: " + e.getMessage());
         }
     }
@@ -202,11 +213,19 @@ public class ImGatewayServer implements MessageListener {
      * 收到其他节点路由来的消息，通过本节点 Transport 推送给目标用户。
      */
     private void onRoutedMessage(ImMessage message) {
+        String msgId = message.getMsgId();
+        Long toUid = message.getToUid();
         byte[] payload = messageCodec.encode(null, message);
-        transportServer.sendToUser(message.getToUid(), payload)
-                .thenAccept(v -> log.debug("Routed message delivered: msgId={}", message.getMsgId()))
+        transportServer.sendToUser(toUid, payload)
+                .thenAccept(v -> {
+                    messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
+                            "toUid=" + toUid);
+                    log.debug("Routed message delivered: msgId={}", msgId);
+                })
                 .exceptionally(e -> {
-                    log.debug("Target user {} offline for routed msg {}", message.getToUid(), message.getMsgId());
+                    messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
+                            "toUid=" + toUid + " offline");
+                    log.debug("Target user {} offline for routed msg {}", toUid, msgId);
                     return null;
                 });
     }
