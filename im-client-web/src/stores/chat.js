@@ -99,6 +99,18 @@ export const useChatStore = defineStore('chat', () => {
       }
     })
 
+    // 收到聊天消息（来自其他用户）
+    wsManager.on('chat', (msg) => {
+      console.log('[TRACE] chat.js(chat事件): 当前位置=chat.js, msgId=%s, fromUid=%s, 接下来=pushMessage() 加入消息列表', msg.msgId, msg.fromUid)
+      pushMessage(msg)
+    })
+
+    // 收到 ACK（服务端确认消息已落库）
+    wsManager.on('ack', (msg) => {
+      console.log('[TRACE] chat.js(ack事件): 当前位置=chat.js, msgId=%s, 接下来=confirmAck() 标记已确认', msg.msgId)
+      confirmAck(msg)
+    })
+
     // 正在重连
     wsManager.on('reconnecting', () => {
       connectionStatus.value = ConnectionState.RECONNECTING
@@ -190,7 +202,10 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function pushMessage(msg) {
-    if (!currentUser.value) return
+    if (!currentUser.value) {
+      console.warn('[TRACE] pushMessage: 当前位置=chat.js, 未登录, 丢弃消息 msgId=%s', msg.msgId)
+      return
+    }
 
     const key = msg.sessionKey || buildSessionKey(msg.fromUid, msg.toUid)
     if (!messages.value[key]) {
@@ -198,8 +213,12 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     if (messages.value[key].some(m => m.msgId === msg.msgId)) {
+      console.log('[TRACE] pushMessage: 当前位置=chat.js, msgId=%s 已在消息列表, 去重跳过', msg.msgId)
       return
     }
+
+    console.log('[TRACE] pushMessage: 当前位置=chat.js, msgId=%s, sessionKey=%s, fromUid=%s, toUid=%s, content=%s, 接下来=添加到messages列表 + 更新联系人',
+      msg.msgId, key, msg.fromUid, msg.toUid, msg.content)
 
     messages.value[key].push({
       ...msg,
@@ -207,12 +226,14 @@ export const useChatStore = defineStore('chat', () => {
     })
 
     const otherUid = msg.fromUid === currentUser.value.uid ? msg.toUid : msg.fromUid
-    const contact = contacts.value.find(c => c.uid === otherUid)
-    if (contact) {
-      contact.lastMsg = msg.content
-      if (activeUid.value !== otherUid) {
-        contact.unread++
-      }
+    let contact = contacts.value.find(c => c.uid === otherUid)
+    // 来自陌生人的消息自动添加联系人
+    if (!contact) {
+      contact = upsertContact(otherUid, `用户${otherUid}`)
+    }
+    contact.lastMsg = msg.content
+    if (activeUid.value !== otherUid) {
+      contact.unread++
     }
   }
 
@@ -238,14 +259,20 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function confirmAck(ackMsg) {
+    let found = false
     for (const key in messages.value) {
       const list = messages.value[key]
-      const found = list.find(m => m.msgId === ackMsg.msgId)
-      if (found) {
-        found.seqId = ackMsg.seqId
-        found.confirmed = true
+      const foundMsg = list.find(m => m.msgId === ackMsg.msgId)
+      if (foundMsg) {
+        foundMsg.seqId = ackMsg.seqId
+        foundMsg.confirmed = true
+        found = true
+        console.log('[TRACE] confirmAck: 当前位置=chat.js, msgId=%s, seqId=%s, 标记confirmed=true', ackMsg.msgId, ackMsg.seqId)
         break
       }
+    }
+    if (!found) {
+      console.warn('[TRACE] confirmAck: 当前位置=chat.js, msgId=%s 未在本地消息列表中找到，可能已丢失', ackMsg.msgId)
     }
   }
 

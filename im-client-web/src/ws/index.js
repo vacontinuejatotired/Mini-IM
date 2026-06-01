@@ -84,11 +84,12 @@ class WSManager {
     }
 
     this.ws.onmessage = (event) => {
+      console.log('[TRACE] WS onmessage: 当前位置=ws/index.js(onmessage), 收到原始数据: %s, 接下来=JSON.parse → _handleMessage()', event.data)
       try {
         const msg = JSON.parse(event.data)
         this._handleMessage(msg)
       } catch (e) {
-        console.warn('[WS] 消息解析失败:', e)
+        console.warn('[TRACE] WS onmessage: 当前位置=ws/index.js(onmessage), JSON解析失败:', e)
       }
     }
 
@@ -118,6 +119,7 @@ class WSManager {
         break
 
       case 'CHAT':
+        console.log('[TRACE] _handleMessage: 当前位置=ws/index.js(_handleMessage), type=CHAT, msgId=%s, fromUid=%s, toUid=%s, content=%s, 接下来=emit chat 事件 → chat.js 监听处理', msg.msgId, msg.fromUid, msg.toUid, msg.content)
         this._emit('chat', msg)
         break
 
