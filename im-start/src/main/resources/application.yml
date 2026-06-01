@@ -20,9 +20,9 @@ spring:
   # Redis
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+      host: ${REDIS_HOST:8.163.87.84}
+      port: ${REDIS_PORT:6777}
+      password: ${REDIS_PASSWORD:281458}
 
 # MyBatis-Plus
 mybatis-plus:
