@@ -45,4 +45,6 @@ dist/
 tmp/
 temp/
 *.tmp
-im-start/src/main/resources/application.yml
+# Local overrides (gitignored, don't commit real credentials)
+application-local.yml
+application-local.yaml

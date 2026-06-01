@@ -1,0 +1,10 @@
+# 本地覆盖配置（已 gitignore，不会提交）
+# 使用方式：运行加 --spring.profiles.active=dev,local
+# 例如：mvn spring-boot:run -Dspring-boot.run.profiles=dev,local
+
+spring:
+  data:
+    redis:
+      host: 8.163.87.84
+      port: 6777
+      password: 请填你的密码
