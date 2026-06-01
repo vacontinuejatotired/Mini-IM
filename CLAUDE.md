@@ -85,7 +85,7 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
 **API 接口** （`im-transport-api`）：
 
 - `TransportServer` — 启动/关闭/发消息/绑定用户
-- `Session` — 会话抽象（sessionId、userId、鉴权状态）
+- `Session` — 会话抽象（sessionId、userId、鉴权状态、lastHeartbeat）
 
 **实现类**：
 
@@ -96,7 +96,8 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
 
 **耦合说明**：
 - `ImGatewayServer` **只依赖** `TransportServer` 和 `Session` 两个接口，不感知底层是 WebSocket 还是 Netty
-- `Session` 接口统一了两种传输层的会话操作（`isAuthenticated()`、`getUserId()`、`close()`）
+- `Session` **从 interface 重构为 abstract class**，公共字段（`sessionId`、`userId`、`authenticated`、`lastHeartbeat`、`attributes`）在父类收拢，子类只需实现 `isActive()` 和 `close()`
+- `bindUser()` 在覆盖旧 session 时主动 `close()`，杜绝孤儿连接
 - 更换传输层只需改 `im.transport.type` 配置，**零代码改动**
 
 ### 第 3 层 — 协议层（策略模式）
@@ -161,7 +162,8 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
    传输层原始字节 → decode → 设置 fromUid/sessionKey → 持久化(MySQL+Redis)
    → sendAck → route → onRoutedMessage → encode → sendToUser
    ```
-4. **离线消息补偿** — 用户上线鉴权后异步推送离线消息
+4. **离线消息补偿** — 用户上线鉴权后异步推送离线消息，推送后批量标记已读
+5. **心跳超时检测** — `HeartbeatCheckTask` 定时扫描并关闭僵死连接
 
 **耦合说明**：
 - 网关层**只依赖接口**（`TransportServer`、`MessageCodec`、`MessageRouter`、`ServiceRegistry`）
@@ -172,7 +174,8 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
 | 模块 | 职责 | 关键类 |
 |------|------|--------|
 | `im-user` | 用户注册/登录、JWT 签发验证、在线状态管理 | `UserController`、`UserService`、`JwtUtil` |
-| `im-message` | 消息落库、seqId 分配（Redis INCR）、未读数、离线拉取 | `MessageService`、`MessageMapper` |
+| `im-message` | 消息落库、seqId 分配（Redis INCR）、未读数、离线拉取、已读标记 | `MessageService`、`MessageMapper` |
+| `im-start` | 消息追踪查询接口、未读数清除接口 | `TraceController`、`UnreadController` |
 
 **耦合说明**：
 - 应用层模块被网关层直接调用（`userService.getUserIdFromToken()`、`messageService.persist()`）
@@ -183,9 +186,16 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
 ## 配置体系
 
 ```
-application.yml       → 通用配置 + 默认值
-application-dev.yml   → 开发环境（JSON + WebSocket + Direct）
-application-prod.yml  → 生产环境（Protobuf + Netty + RocketMQ）
+application.yml         → 通用配置 + 默认值（默认 profile: local）
+application-local.yml   → 本地覆盖配置（已 gitignore，含真实 IP/密码）
+application-dev.yml     → 开发环境（JSON + WebSocket + Direct）
+application-prod.yml    → 生产环境（Protobuf + Netty + RocketMQ）
+```
+
+**启动方式变化：** 默认 profile 改为 `local`，启动命令：
+```bash
+# 开发环境（加载本地覆盖配置）
+mvn spring-boot:run -Dspring-boot.run.profiles=dev,local
 ```
 
 | 配置项 | 开发环境(dev) | 生产环境(prod) |
@@ -228,6 +238,15 @@ ImGatewayServer                          │
     │ ⑫ sendToUser(toUid, bytes)        │
     ▼                                   │
 WebSocketTransportServer ───────────► 用户B浏览器
+
+**离线消息补偿（上线时）：**
+```
+用户A上线 → handleAuth → session.setAuthenticated()
+→ bindUser() → close() 旧连接（如存在）
+→ CompletableFuture.runAsync pushOfflineMessages()
+   → pullOffline(userId) → encode → sendTo 逐条推送
+   → markReadUpTo(userId, maxSeqId) 批量标记已读
+```
 ```
 
 ---
@@ -240,7 +259,10 @@ WebSocketTransportServer ───────────► 用户B浏览器
 | **会话抽象** | `Session` 接口统一 WebSocket 和 Netty 差异 | 网关层零感知底层连接类型 |
 | **消息幂等** | MySQL 唯一索引 `(session_key, from_uid, msg_id)` | 网络重发不会重复落库 |
 | **seqId** | Redis `INCR` 原子递增 | 单会话内消息严格有序 |
-| **离线消息** | MySQL 存储 + 上线后异步推送 | 不丢失消息，不影响主流程性能 |
+| **离线消息** | MySQL 存储 + 上线后异步推送 + 批量标记已读 | 不丢失消息，不影响主流程性能 |
+| **会话清理** | `bindUser()` 发现旧 session 主动 `close()` | 防止多设备登录产生孤儿连接 |
+| **心跳检测** | `Session.lastHeartbeat` + `@Scheduled` 定时扫描 | 自动清理僵死连接，释放资源 |
+| **未读数防御** | Redis Key 加 30 天 TTL 兜底 | 防止客户端未调用 clearUnread 时内存泄漏 |
 | **日志体系** | Logback 异步 Appender (neverBlock=true) | 日志写入不阻塞业务线程 |
 
 ---
@@ -248,8 +270,10 @@ WebSocketTransportServer ───────────► 用户B浏览器
 ## 目录结构
 
 ```
-im-start/                 → 启动模块，装配所有实现
+im-start/                 → 启动模块 + 控制器（TraceController / UnreadController）
 im-gateway/               → 网关编排核心
+  ├── ImGatewayServer.java  → 消息分发、编排
+  └── HeartbeatCheckTask.java → 心跳超时扫描
 im-protocol/
   ├── im-protocol-api/     → 消息模型 + 序列化接口
   ├── im-protocol-json/    → JSON 序列化实现
