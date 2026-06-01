@@ -8,8 +8,12 @@ import com.miniim.transport.websocket.WebSocketTransportAutoConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(scanBasePackages = "com.miniim")
+@EnableScheduling
+@EnableAsync
 @Import({
         // 协议：JSON（可通过 im.protocol.type=protobuf 切换为 ProtobufProtocolAutoConfiguration）
         JsonProtocolAutoConfiguration.class,

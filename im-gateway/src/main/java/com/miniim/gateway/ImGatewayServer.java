@@ -188,6 +188,8 @@ public class ImGatewayServer implements MessageListener {
      * 心跳处理。
      */
     private void handlePing(Session session) {
+        session.setLastHeartbeat(System.currentTimeMillis());
+
         ImMessage pong = ImMessage.builder()
                 .msgId("pong-" + System.currentTimeMillis())
                 .type(MessageType.PONG)
