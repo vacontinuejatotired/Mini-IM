@@ -35,6 +35,12 @@ logs/
 .env.*
 !.env.example
 
+# Node.js / Vite (im-client-web)
+node_modules/
+dist/
+.cache/
+*.tsbuildinfo
+
 # Temp
 tmp/
 temp/
