@@ -45,3 +45,4 @@ dist/
 tmp/
 temp/
 *.tmp
+im-start/src/main/resources/application.yml
