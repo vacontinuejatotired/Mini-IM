@@ -3,6 +3,7 @@ spring:
     activate:
       on-profile: dev
 
+
 im:
   protocol:
     type: json
