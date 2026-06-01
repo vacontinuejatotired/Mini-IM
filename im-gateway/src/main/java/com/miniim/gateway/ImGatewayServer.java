@@ -149,8 +149,8 @@ public class ImGatewayServer implements MessageListener {
         message.setTimestamp(System.currentTimeMillis());
 
         String msgId = message.getMsgId();
-        log.info("Handling CHAT: from={}, to={}, sessionKey={}, msgId={}",
-                message.getFromUid(), message.getToUid(), message.getSessionKey(), msgId);
+        log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, fromUid={}, toUid={}, sessionKey={}, 接下来=MessageService.persist() 持久化",
+                msgId, message.getFromUid(), message.getToUid(), message.getSessionKey());
 
         // 追踪：解码完成 + 元数据
         messageTracer.recordDecoded(msgId, message.getFromUid(), message.getToUid());
@@ -161,19 +161,24 @@ public class ImGatewayServer implements MessageListener {
             // 1. 持久化并分配 seqId
             ImMessage persisted = messageService.persist(message);
             messageTracer.record(msgId, "PERSISTED", "ImGatewayServer", "seqId=" + persisted.getSeqId());
+            log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, 持久化完成, seqId={}, 接下来=sendAck() 返回ACK给发送方",
+                    msgId, persisted.getSeqId());
 
             // 2. 立即 ACK（含 seqId）
             sendAck(session, persisted.getMsgId());
             messageTracer.record(msgId, "ACK_SENT", "ImGatewayServer", "");
+            log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, ACK已发送给发送方, 接下来=MessageRouter.route() 路由到接收方",
+                    msgId);
 
             // 3. 通过 Router 路由到目标用户
             messageRouter.route(persisted)
                     .thenAccept(result -> {
                         if (result.isSuccess()) {
-                            log.debug("Message routed: msgId={}", msgId);
+                            log.info("[TRACE] handleChat.route: 当前位置=ImGatewayServer(route回调), msgId={}, 路由成功, 接收方toUid={} 已在DirectMessageRouter中被回调onRoutedMessage",
+                                    msgId, persisted.getToUid());
                         } else {
                             messageTracer.record(msgId, "FAILED", "MessageRouter", result.getDetail());
-                            log.warn("Message route failed: msgId={}, reason={}",
+                            log.warn("[TRACE] handleChat.route: 当前位置=ImGatewayServer(route回调), msgId={}, 路由失败: {}",
                                     msgId, result.getDetail());
                         }
                     });
@@ -222,17 +227,23 @@ public class ImGatewayServer implements MessageListener {
     private void onRoutedMessage(ImMessage message) {
         String msgId = message.getMsgId();
         Long toUid = message.getToUid();
+        log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer, msgId={}, toUid={}, sessionKey={}, 接下来=MessageCodec.encode() 编码",
+                msgId, toUid, message.getSessionKey());
         byte[] payload = messageCodec.encode(null, message);
+        log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer, msgId={}, 编码完成, payload长度={}, 接下来=transportServer.sendToUser(toUid={})",
+                msgId, payload.length, toUid);
         transportServer.sendToUser(toUid, payload)
                 .thenAccept(v -> {
                     messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
                             "toUid=" + toUid);
-                    log.debug("Routed message delivered: msgId={}", msgId);
+                    log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer(sendToUser回调), msgId={}, toUid={}, sendToUser成功, 已提交到WebSocket发送, 接下来=浏览器收到后触发onmessage",
+                            msgId, toUid);
                 })
                 .exceptionally(e -> {
                     messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
                             "toUid=" + toUid + " offline");
-                    log.debug("Target user {} offline for routed msg {}", toUid, msgId);
+                    log.warn("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer(sendToUser回调), msgId={}, toUid={}, sendToUser失败: {}",
+                            msgId, toUid, e.getMessage());
                     return null;
                 });
     }
