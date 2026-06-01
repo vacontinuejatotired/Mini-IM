@@ -17,7 +17,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**")                // 拦截所有 /api/ 请求
                 .excludePathPatterns(                       // 放行以下路径
                         "/api/user/register",
-                        "/api/user/login"
+                        "/api/user/login",
+                        "/api/trace/**"
                 )
                 ;
         // WebSocket /ws 不走 Spring MVC，由 WebSocketConfig 单独处理，不需要放行
