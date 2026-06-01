@@ -234,7 +234,7 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     pushMessage(msg)
-    return wsManager.sendChat(toUid, content)
+    return wsManager.sendChat(toUid, content, msgId)
   }
 
   function confirmAck(ackMsg) {

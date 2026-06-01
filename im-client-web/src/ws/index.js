@@ -143,9 +143,9 @@ class WSManager {
 
   /* ---------- 发送消息 ---------- */
 
-  sendChat(toUid, content) {
+  sendChat(toUid, content, msgId) {
     return this._send({
-      msgId: this._genId(),
+      msgId: msgId || this._genId(),
       type: 'CHAT',
       toUid,
       content,
