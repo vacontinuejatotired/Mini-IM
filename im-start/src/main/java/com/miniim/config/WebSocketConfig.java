@@ -50,7 +50,13 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
         @Override
         public void handleTransportError(WebSocketSession session, Throwable exception) {
+            log.error("[WS] Transport error: sessionId={}, error={}", session.getId(), exception.getMessage(), exception);
             transportServer.onError(session.getId(), exception);
+        }
+
+        @Override
+        protected void handlePongMessage(WebSocketSession session, org.springframework.web.socket.PongMessage message) {
+            // 浏览器 WebSocket 层级的 PONG，不需要处理，但需要消费防止异常
         }
     }
 }

@@ -45,8 +45,11 @@ public class MessageTracer {
     /** Redis key 前缀：追踪元数据 Hash（fromUid, toUid） */
     private static final String TRACE_META_PREFIX = "im:trace-meta:";
 
-    /** 追踪数据存活时间（秒） */
-    private static final int TRACE_TTL_SEC = 300;
+    /** 追踪数据存活时间（秒）。当前为 1 小时。
+     * ⚠️ 超过此时间后追踪数据在 Redis 中自动过期，
+     * GET /api/trace/{msgId} 将返回 404 "未找到消息追踪数据"。
+     * 如需延长可调大此值，但注意 Redis 内存占用会随之增长。 */
+    private static final int TRACE_TTL_SEC = 3600;
 
     /** 单条 Trace 最大事件数 */
     private static final int MAX_EVENTS_PER_TRACE = 100;
@@ -57,8 +60,8 @@ public class MessageTracer {
     /** 超时阈值（毫秒） */
     private static final long TIMEOUT_THRESHOLD_MS = 60_000L;
 
-    /** 终端状态 — 到达这些状态后不再追加 TIMEOUT */
-    private static final Set<String> TERMINAL_STATES = Set.of("DELIVERED_TO_USER", "FAILED", "TIMEOUT");
+    /** 终端状态 — 到达这些状态后不再追加超时标记 */
+    private static final Set<String> TERMINAL_STATES = Set.of("已投递", "投递失败", "处理失败", "路由失败", "超时");
 
     /** Redis 是否可用 */
     private final AtomicBoolean redisAvailable = new AtomicBoolean(true);
@@ -152,7 +155,7 @@ public class MessageTracer {
      * 在 Gateway 解码消息后调用一次。
      */
     public void recordDecoded(String msgId, Long fromUid, Long toUid) {
-        record(msgId, "DECODED", "ImGatewayServer", "type=CHAT");
+        record(msgId, "解码完成", "ImGatewayServer", "from=" + fromUid + " to=" + toUid + " type=CHAT");
 
         if (!redisAvailable.get()) {
             return;
@@ -240,8 +243,8 @@ public class MessageTracer {
         long now = System.currentTimeMillis();
         for (var entry : activeTraces.entrySet()) {
             if (now - entry.getValue() > TIMEOUT_THRESHOLD_MS) {
-                record(entry.getKey(), "TIMEOUT", "MessageTracer",
-                        "exceeded " + TIMEOUT_THRESHOLD_MS + "ms without terminal state");
+                record(entry.getKey(), "超时", "MessageTracer",
+                        "超过 " + TIMEOUT_THRESHOLD_MS + "ms 未到达终态");
                 activeTraces.remove(entry.getKey());
             }
         }
@@ -259,10 +262,10 @@ public class MessageTracer {
         long now = System.currentTimeMillis();
         long firstTimestamp = events.get(0).getTimestamp();
         if (now - firstTimestamp > TIMEOUT_THRESHOLD_MS) {
-            record(msgId, "TIMEOUT", "MessageTracer",
-                    "exceeded " + TIMEOUT_THRESHOLD_MS + "ms - lazy detection");
+            record(msgId, "超时", "MessageTracer",
+                    "超过 " + TIMEOUT_THRESHOLD_MS + "ms - 懒检测");
             events.add(TraceEvent.builder()
-                    .state("TIMEOUT")
+                    .state("超时")
                     .timestamp(now)
                     .component("MessageTracer")
                     .detail("lazy detection")

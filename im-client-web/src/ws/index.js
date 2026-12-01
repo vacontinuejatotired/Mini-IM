@@ -31,12 +31,12 @@ class WSManager {
     if (!this._listeners[event]) this._listeners[event] = []
     this._listeners[event].push(fn)
     return () => {
-      this._listeners[event] = this._listeners[event].filter(f => f !== fn)
+      this._listeners[event] = this._listeners[event].filter((f) => f !== fn)
     }
   }
 
   _emit(event, ...args) {
-    this._listeners[event]?.forEach(fn => fn(...args))
+    this._listeners[event]?.forEach((fn) => fn(...args))
   }
 
   /* ---------- 生命周期 ---------- */
@@ -84,16 +84,16 @@ class WSManager {
     }
 
     this.ws.onmessage = (event) => {
-      console.log('[TRACE] WS onmessage: 当前位置=ws/index.js(onmessage), 收到原始数据: %s, 接下来=JSON.parse → _handleMessage()', event.data)
       try {
         const msg = JSON.parse(event.data)
         this._handleMessage(msg)
       } catch (e) {
-        console.warn('[TRACE] WS onmessage: 当前位置=ws/index.js(onmessage), JSON解析失败:', e)
+        console.error('[WS] 消息解析失败:', e, '原始数据:', event.data)
       }
     }
 
-    this.ws.onclose = () => {
+    this.ws.onclose = (event) => {
+      console.warn('[WS] 连接关闭: code=%s, reason=%s, wasClean=%s', event.code, event.reason, event.wasClean)
       this.connected = false
       this.authenticated = false
       this._emit('disconnected')
@@ -103,7 +103,8 @@ class WSManager {
       }
     }
 
-    this.ws.onerror = () => {
+    this.ws.onerror = (event) => {
+      console.error('[WS] 连接错误:', event)
       // onclose 会随后触发，无需重复处理
     }
   }
@@ -119,8 +120,11 @@ class WSManager {
         break
 
       case 'CHAT':
-        console.log('[TRACE] _handleMessage: 当前位置=ws/index.js(_handleMessage), type=CHAT, msgId=%s, fromUid=%s, toUid=%s, content=%s, 接下来=emit chat 事件 → chat.js 监听处理', msg.msgId, msg.fromUid, msg.toUid, msg.content)
         this._emit('chat', msg)
+        break
+
+      case 'READ':
+        this._emit('read', msg)
         break
 
       case 'PONG':
@@ -164,6 +168,17 @@ class WSManager {
     })
   }
 
+  /** 发送已读回执：通知对方我已读到哪个 seqId */
+  sendRead({ toUid, sessionKey, seqId }) {
+    return this._send({
+      msgId: 'read-' + this._genId(),
+      type: 'READ',
+      toUid,
+      content: JSON.stringify({ sessionKey, seqId }),
+      timestamp: Date.now(),
+    })
+  }
+
   _send(data) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       console.warn('[WS] 未连接，无法发送')
@@ -179,11 +194,13 @@ class WSManager {
     this._stopPing()
     this._pingTimer = setInterval(() => {
       if (this.ws?.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({
-          msgId: 'ping-' + Date.now(),
-          type: 'PING',
-          timestamp: Date.now(),
-        }))
+        this.ws.send(
+          JSON.stringify({
+            msgId: 'ping-' + Date.now(),
+            type: 'PING',
+            timestamp: Date.now(),
+          }),
+        )
       }
     }, PING_INTERVAL)
   }
@@ -217,9 +234,7 @@ class WSManager {
   /* ---------- 工具 ---------- */
 
   _genId() {
-    return crypto.randomUUID
-      ? crypto.randomUUID()
-      : Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+    return crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 8)
   }
 
   _clearTimers() {

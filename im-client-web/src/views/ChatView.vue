@@ -1,5 +1,11 @@
 <template>
   <div class="chat-layout">
+    <!-- 顶部初始连接加载条 -->
+    <div v-if="store.loadingHistory" class="top-loading-bar">
+      <div class="loading-bar-inner" />
+      <span class="loading-bar-text">正在拉取历史消息...</span>
+    </div>
+
     <!-- 左侧 DM 列表 -->
     <aside class="sidebar">
       <!-- 用户资料 -->
@@ -15,10 +21,19 @@
           </div>
         </div>
         <button class="btn-icon logout-btn" title="退出登录" @click="handleLogout">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/>
-            <line x1="21" y1="12" x2="9" y2="12"/>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
         </button>
       </div>
@@ -29,8 +44,18 @@
       <!-- 底部调试入口 -->
       <div class="sidebar-footer">
         <button class="debug-link" @click="$emit('open-trace')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
           </svg>
           消息追踪
           <span class="debug-badge">DEBUG</span>
@@ -85,7 +110,9 @@ async function handleLogout() {
     })
     store.logout()
     emit('logout')
-  } catch { /* 取消 */ }
+  } catch {
+    /* 取消 */
+  }
 }
 </script>
 
@@ -190,8 +217,13 @@ async function handleLogout() {
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
 /* ---------- 底部调试入口 ---------- */
@@ -226,5 +258,41 @@ async function handleLogout() {
   font-weight: 600;
   letter-spacing: 0.3px;
   margin-left: auto;
+}
+
+/* ---------- 顶部初始连接加载条 ---------- */
+.top-loading-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.loading-bar-inner {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: loadingPulse 1s infinite;
+}
+
+.loading-bar-text {
+  font-weight: 500;
+}
+
+@keyframes loadingPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
 }
 </style>

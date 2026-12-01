@@ -1,6 +1,8 @@
 package com.miniim.message.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.miniim.common.Constants;
 import com.miniim.message.entity.Message;
 import com.miniim.message.mapper.MessageMapper;
@@ -23,6 +25,8 @@ import java.util.List;
 public class MessageService {
 
     private final MessageMapper messageMapper;
+
+    private final ObjectMapper objectMapper;
     private final RedisTemplate<String, Object> redisTemplate;
 
     private static final String SEQ_KEY_PREFIX = "im:seq:";
@@ -87,7 +91,7 @@ public class MessageService {
      * 拉取用户离线消息。
      */
     public List<Message> pullOffline(Long userId) {
-        return messageMapper.findUnreadMessages(userId, 100);
+        return messageMapper.findUnreadMessages(userId, Constants.OFFLINE_MSG_BATCH_SIZE);
     }
 
     /**
@@ -99,6 +103,7 @@ public class MessageService {
         msg.setIsRead(1);
         //TODO这里绝对需要优化，不能直接更新数据库
         messageMapper.updateById(msg);
+        
     }
 
     /**
@@ -132,36 +137,81 @@ public class MessageService {
     }
 
     /**
-     * 拉取离线/历史消息。
-     * 时机设置在认证之后再推消息
-     * @return 离线消息列表,由transportServer处理
+     * 查询最近 N 条消息（Trace 调试面板用）。
+     */
+    public List<Message> getRecentMessages(int limit) {
+        return messageMapper.findRecent(limit);
+    }
+
+    /**
+     * 查询被 READ 标记已读的原始消息 msgId 列表（Trace 调试面板用）。
+     */
+    public List<String> getReadAffectedMsgIds(String sessionKey, long seqId, long senderId) {
+        return messageMapper.findMsgIdsBySessionAndSeq(sessionKey, seqId, senderId);
+    }
+
+    /**
+     * 拉取会话增量消息（自己发的和收到的都返回）。
+     * PULL 消息的 content 为 JSON: {"uid1":x,"uid2":y,"seqId":n}
+     * 返回该会话中 seqId > n 的所有消息。
      */
     public List<ImMessage> handlePull(Session session, ImMessage message) {
-        // if (!session.isAuthenticated()) {
-        //     imGatewayServer.sendError(session, "not_authenticated", "Please authenticate first");
-        //     return new ArrayList<>();
-        // }
         Long userId = session.getUserId();
-        var messages = pullOffline(userId);
         List<ImMessage> imMessages = new ArrayList<>();
-        for (var msg : messages) {
-            ImMessage imMsg = ImMessage.builder()
-                    .msgId(msg.getMsgId())
-                    .fromUid(msg.getFromUid())
-                    .toUid(msg.getToUid())
-                    .seqId(msg.getSeqId())
-                    .sessionKey(msg.getSessionKey())
-                    .content(msg.getContent())
-                    .type(MessageType.CHAT)
-                    .timestamp(System.currentTimeMillis())
-                    .build();
-            // byte[] payload = messageCodec.encode(session, imMsg);
-            // transportServer.sendTo(session.getSessionId(), payload);
-            imMessages.add(imMsg);
+
+        try {
+            // 解析 PULL 请求内容
+            String content = message.getContent();
+            if (content == null || content.isBlank()) {
+                log.warn("handlePull: 收到空 content，userId={}", userId);
+                return imMessages;
+            }
+
+            // 使用 Jackson 解析 JSON
+            //每次都创建新mapper未免太耗性能了，后续考虑优化为单例模式
+            JsonNode node = objectMapper.readTree(content);
+            long uid1 = node.get("uid1").asLong();
+            long uid2 = node.get("uid2").asLong();
+            long lastSeqId = node.has("seqId") ? node.get("seqId").asLong() : 0;
+
+            // 构建 sessionKey
+            long min = Math.min(uid1, uid2);
+            long max = Math.max(uid1, uid2);
+            String sessionKey = min + "_" + max;
+
+            // 按 sessionKey + seqId 增量拉取
+            //TODO 需改为游标拉取，避免一次性拉取所有信息
+            //TODO 游标拉取也应该有拉取上限，后续考虑重新设计拉取方案
+            //这里拉取到的消息是前端按照发送时间排列吗？
+            List<Message> messages = messageMapper.findBySessionAndSeq(sessionKey, lastSeqId, 200);
+            for (var msg : messages) {
+                imMessages.add(toImMessage(msg));
+            }
+            log.debug("handlePull: userId={}, sessionKey={}, lastSeqId={}, 拉取到 {} 条消息",
+                    userId, sessionKey, lastSeqId, imMessages.size());
+        } catch (Exception e) {
+            log.error("handlePull: 解析 PULL 内容失败, userId={}, content={}", userId, message.getContent(), e);
         }
-        log.debug("get {} offline messages to userId={}", imMessages.size(), userId);
+
         return imMessages;
     }
+    /**
+     * Message 实体 → ImMessage 转换。
+     */
+    public static ImMessage toImMessage(Message msg) {
+        return ImMessage.builder()
+                .msgId(msg.getMsgId())
+                .fromUid(msg.getFromUid())
+                .toUid(msg.getToUid())
+                .seqId(msg.getSeqId())
+                .sessionKey(msg.getSessionKey())
+                .content(msg.getContent())
+                .type(MessageType.CHAT)
+                .read(msg.getIsRead() == 1)
+                .timestamp(System.currentTimeMillis())
+                .build();
+    }
+
     /**
      * 查找重复消息。
      */

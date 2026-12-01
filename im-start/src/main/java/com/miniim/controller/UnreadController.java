@@ -1,8 +1,8 @@
 package com.miniim.controller;
 
+import com.miniim.common.annotation.UserId;
 import com.miniim.common.Result;
 import com.miniim.message.service.MessageService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,14 +26,9 @@ public class UnreadController {
     private final MessageService messageService;
 
     @PostMapping("/clearUnread")
-    public Result<?> clearUnread(@RequestParam Long fromUid, HttpServletRequest request) {
-        // TODO: userId 获取方式待你指导修改
-        Long currentUserId = (Long) request.getAttribute("userId");
-        if (currentUserId == null) {
-            return Result.fail(401, "未认证");
-        }
-        messageService.clearUnread(currentUserId, fromUid);
-        log.debug("Cleared unread for userId={} from fromUid={}", currentUserId, fromUid);
+    public Result<?> clearUnread(@RequestParam Long fromUid, @UserId Long userId) {
+        messageService.clearUnread(userId, fromUid);
+        log.debug("Cleared unread for userId={} from fromUid={}", userId, fromUid);
         return Result.ok();
     }
 }

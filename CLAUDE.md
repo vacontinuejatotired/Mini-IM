@@ -19,6 +19,17 @@ mvn spring-boot:run -pl im-start -Dspring-boot.run.profiles=prod
 
 ---
 
+## 前端
+
+- **技术栈**：Vue 3 + Vite + Pinia + Element Plus + Dexie.js
+- **架构文档**：[doc/前端架构.md](doc/前端架构.md)
+- **消息缓存**：IndexedDB 持久化，页面刷新恢复，降级 sessionStorage
+- **WebSocket 管理器**：ws/index.js，事件驱动，自动重连
+- **开发模式**：`npm --prefix im-client-web run dev`（端口 3000，自动代理到后端 8080）
+- **生产部署**：构建后复制到 `im-start/src/main/resources/static/`，由 Spring Boot 统一提供
+
+---
+
 ## 总体架构：七层协议栈
 
 参照计算机网络分层思想，将 IM 系统自底向上划分为 7 个层次，**每层面向接口编程，实现可插拔**。

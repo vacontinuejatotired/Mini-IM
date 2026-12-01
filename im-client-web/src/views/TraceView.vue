@@ -2,14 +2,34 @@
   <div class="trace-page">
     <!-- 顶部栏 -->
     <header class="trace-header">
-      <button class="btn-icon back-btn" @click="$emit('close')" title="返回">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+      <button class="btn-icon back-btn" title="返回" @click="$emit('close')">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
         </svg>
       </button>
       <div class="trace-title">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
         </svg>
         消息追踪
       </div>
@@ -33,27 +53,101 @@
       <p class="search-hint">消息 ID 在发送消息后前端生成，可在右下角 hover 查看 seqId 附近</p>
     </div>
 
+    <!-- 最近消息面板 -->
+    <div v-if="!loading && !result && !error" class="recent-panel">
+      <div class="recent-header" @click="panelCollapsed = !panelCollapsed">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          :class="['recent-chevron', { collapsed: panelCollapsed }]"
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+        <span class="recent-title">最近消息</span>
+        <span v-if="recentLoading" class="recent-spinner" />
+        <span v-else class="recent-count">{{ recentMessages.length }}</span>
+      </div>
+
+      <div v-if="!panelCollapsed" class="recent-body">
+        <!-- 加载中 -->
+        <div v-if="recentLoading" class="recent-loading">正在加载...</div>
+
+        <!-- 空 -->
+        <div v-else-if="recentMessages.length === 0" class="recent-empty">暂无消息记录</div>
+
+        <!-- 列表 -->
+        <div v-else class="recent-list">
+          <div
+            v-for="(msg, idx) in recentMessages"
+            :key="msg.msgId || idx"
+            class="recent-row"
+            :title="`点击查询追踪 — ${msg.msgId}`"
+            @click="selectRecent(msg.msgId)"
+          >
+            <span class="recent-id mono">{{ msg.msgId.slice(0, 12) }}…</span>
+            <span class="recent-arrow">{{ msg.fromUid }}→{{ msg.toUid }}</span>
+            <span class="recent-preview">{{ msg.contentPreview ?? '—' }}</span>
+            <span class="recent-time">{{ shortTime(msg.createdAt) }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 错误状态 -->
-    <div class="trace-error" v-if="error">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+    <div v-if="error" class="trace-error">
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <line x1="15" y1="9" x2="9" y2="15" />
+        <line x1="9" y1="9" x2="15" y2="15" />
       </svg>
       <span>{{ error }}</span>
     </div>
 
     <!-- 结果 -->
-    <div class="trace-result" v-if="result">
+    <div v-if="result" class="trace-result">
       <!-- 元数据卡片 -->
       <div class="meta-card">
         <div class="meta-row">
           <span class="meta-label">消息 ID</span>
           <code class="meta-value mono">{{ result.msgId }}</code>
-          <button class="btn-icon copy-btn" @click="copyMsgId" title="复制 msgId">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          <button class="btn-icon copy-btn" title="复制 msgId" @click="copyMsgId">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
             </svg>
           </button>
         </div>
+
+        <!-- 消息内容（从 CONTENT 追踪事件提取） -->
+        <div v-if="messageContent !== null" class="content-section">
+          <div class="content-label">消息内容</div>
+          <div class="content-body">{{ messageContent }}</div>
+        </div>
+
         <div class="meta-grid">
           <div class="meta-item">
             <span class="meta-label">发送者</span>
@@ -84,16 +178,11 @@
         </div>
 
         <div class="timeline-list">
-          <div
-            v-for="(event, idx) in result.states"
-            :key="idx"
-            class="timeline-item"
-            :class="stateClass(event.state)"
-          >
+          <div v-for="(event, idx) in result.states" :key="idx" class="timeline-item" :class="stateClass(event.state)">
             <!-- 时间轴节点 -->
             <div class="tl-node">
               <div class="tl-dot" />
-              <div class="tl-line" v-if="idx < result.states.length - 1" />
+              <div v-if="idx < result.states.length - 1" class="tl-line" />
             </div>
 
             <!-- 内容 -->
@@ -102,12 +191,12 @@
                 <span class="tl-state">{{ event.state }}</span>
                 <span class="tl-component">{{ event.component }}</span>
               </div>
-              <div class="tl-detail" v-if="event.detail">{{ event.detail }}</div>
+              <div v-if="event.detail" class="tl-detail">{{ event.detail }}</div>
               <div class="tl-time">{{ formatTime(event.timestamp) }}</div>
             </div>
 
             <!-- 耗时 -->
-            <div class="tl-duration" v-if="idx > 0">
+            <div v-if="idx > 0" class="tl-duration">
               <span class="duration-badge">+{{ calcDuration(result.states[idx - 1].timestamp, event.timestamp) }}</span>
             </div>
           </div>
@@ -116,9 +205,20 @@
     </div>
 
     <!-- 空状态 -->
-    <div class="trace-empty" v-if="!result && !error && !loading">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted);opacity:0.3;">
-        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+    <div v-if="!result && !error && !loading" class="trace-empty">
+      <svg
+        width="48"
+        height="48"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        style="color: var(--text-muted); opacity: 0.3"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
       </svg>
       <p>输入消息 ID 查看追踪信息</p>
       <p class="empty-hint">消息流转每个阶段的耗时和状态一目了然</p>
@@ -127,9 +227,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getTrace } from '../api/trace.js'
+import { getTrace, getRecentMessages } from '../api/trace.js'
 
 defineEmits(['close'])
 
@@ -137,6 +237,18 @@ const msgId = ref('')
 const loading = ref(false)
 const error = ref('')
 const result = ref(null)
+
+// 最近消息面板
+const recentMessages = ref([])
+const recentLoading = ref(false)
+const panelCollapsed = ref(false)
+
+// 从追踪事件中提取消息内容
+const messageContent = computed(() => {
+  if (!result.value?.states) return null
+  const contentEvent = result.value.states.find((e) => e.state === 'CONTENT')
+  return contentEvent?.detail ?? null
+})
 
 async function doSearch() {
   const id = msgId.value.trim()
@@ -156,21 +268,51 @@ async function doSearch() {
   }
 }
 
+/** 加载最近消息列表 */
+async function loadRecentMessages() {
+  recentLoading.value = true
+  try {
+    recentMessages.value = await getRecentMessages(20)
+  } catch (e) {
+    // 静默失败，不影响主流程
+  } finally {
+    recentLoading.value = false
+  }
+}
+
+/** 点击最近消息行 → 填入 msgId 并触发查询 */
+function selectRecent(msgIdStr) {
+  msgId.value = msgIdStr
+  doSearch()
+}
+
+/** 格式化时间戳为短字符串 */
+function shortTime(ts) {
+  if (!ts) return ''
+  // ts 来自后端 format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss"))
+  return ts.substring(5) // 去掉 "MM-dd " 前缀，只留 "HH:mm:ss"
+}
+
 function copyMsgId() {
   if (!result.value) return
-  navigator.clipboard.writeText(result.value.msgId).then(() => {
-    ElMessage.success('已复制 msgId')
-  }).catch(() => {
-    ElMessage.warning('复制失败，请手动复制')
-  })
+  navigator.clipboard
+    .writeText(result.value.msgId)
+    .then(() => {
+      ElMessage.success('已复制 msgId')
+    })
+    .catch(() => {
+      ElMessage.warning('复制失败，请手动复制')
+    })
 }
 
 function stateClass(state) {
   if (!state) return ''
-  const s = state.toUpperCase()
-  if (s === 'DELIVERED_TO_USER' || s === 'ACK_SENT') return 'state-success'
-  if (s === 'FAILED' || s === 'TIMEOUT') return 'state-danger'
-  if (s === 'PERSISTED' || s === 'DECODED' || s === 'ROUTED') return 'state-info'
+  // 成功态
+  if (state === '已投递' || state === '已发送ACK') return 'state-success'
+  // 失败态
+  if (state === '处理失败' || state === '路由失败' || state === '投递失败' || state === '超时') return 'state-danger'
+  // 进行中
+  if (state === '已持久化' || state === '解码完成' || state === '已路由') return 'state-info'
   return 'state-default'
 }
 
@@ -185,6 +327,11 @@ function calcDuration(prev, cur) {
   if (diff < 1000) return `${diff}ms`
   return `${(diff / 1000).toFixed(1)}s`
 }
+
+// 页面加载后自动拉取最近消息
+onMounted(() => {
+  loadRecentMessages()
+})
 </script>
 
 <style scoped>
@@ -266,7 +413,9 @@ function calcDuration(prev, cur) {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ══════ 错误 ══════ */
@@ -305,6 +454,32 @@ function calcDuration(prev, cur) {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 12px;
+}
+
+/* ══════ 消息内容 ══════ */
+.content-section {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.content-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 6px;
+}
+
+.content-body {
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.55;
+  word-break: break-word;
+  white-space: pre-wrap;
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
 }
 
 .mono {
@@ -474,9 +649,15 @@ function calcDuration(prev, cur) {
   color: var(--text-primary);
 }
 
-.timeline-item.state-success .tl-state { color: var(--success); }
-.timeline-item.state-danger .tl-state { color: var(--danger); }
-.timeline-item.state-info .tl-state { color: var(--accent); }
+.timeline-item.state-success .tl-state {
+  color: var(--success);
+}
+.timeline-item.state-danger .tl-state {
+  color: var(--danger);
+}
+.timeline-item.state-info .tl-state {
+  color: var(--accent);
+}
 
 .tl-component {
   font-size: 11px;
@@ -532,5 +713,136 @@ function calcDuration(prev, cur) {
 .empty-hint {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+/* ══════ 最近消息面板 ══════ */
+.recent-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+
+.recent-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.recent-header:hover {
+  background: var(--bg-surface);
+}
+
+.recent-chevron {
+  transition: transform 0.2s;
+  color: var(--text-muted);
+}
+
+.recent-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.recent-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.recent-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+.recent-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.recent-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.recent-loading,
+.recent-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  cursor: pointer;
+  transition: background 0.15s;
+  border-bottom: 1px solid var(--border);
+  min-height: 36px;
+}
+
+.recent-row:hover {
+  background: var(--bg-surface);
+}
+
+.recent-row:active {
+  background: var(--accent-soft);
+}
+
+.recent-id {
+  width: 100px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.recent-arrow {
+  width: 52px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+
+.recent-preview {
+  flex: 1;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.recent-time {
+  width: 64px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+  font-family: 'SF Mono', 'Fira Code', monospace;
 }
 </style>

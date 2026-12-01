@@ -1,26 +1,13 @@
 <template>
   <transition name="app-fade" mode="out-in">
     <!-- 消息追踪调试页 -->
-    <TraceView
-      v-if="route === 'trace'"
-      key="trace"
-      @close="route = isLoggedIn ? 'chat' : 'login'"
-    />
+    <TraceView v-if="route === 'trace'" key="trace" @close="route = isLoggedIn ? 'chat' : 'login'" />
 
     <!-- 登录页 -->
-    <LoginView
-      v-else-if="!isLoggedIn"
-      key="login"
-      @login-success="onLoginSuccess"
-    />
+    <LoginView v-else-if="!isLoggedIn" key="login" @login-success="onLoginSuccess" />
 
     <!-- 聊天页 -->
-    <ChatView
-      v-else
-      key="chat"
-      @logout="onLogout"
-      @open-trace="route = 'trace'"
-    />
+    <ChatView v-else key="chat" @logout="onLogout" @open-trace="route = 'trace'" />
   </transition>
 </template>
 

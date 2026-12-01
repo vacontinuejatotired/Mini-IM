@@ -65,6 +65,12 @@
             <artifactId>im-registry-redis</artifactId>
         </dependency>
 
+        <!-- Common (explicit transitive dep for UserContext / UnauthException) -->
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-common</artifactId>
+        </dependency>
+
         <!-- Infrastructure -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

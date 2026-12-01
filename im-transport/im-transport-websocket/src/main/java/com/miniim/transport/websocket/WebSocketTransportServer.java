@@ -76,12 +76,8 @@ public class WebSocketTransportServer implements TransportServer {
     @Override
     public CompletableFuture<Void> sendTo(String sessionId, byte[] payload) {
         WsSession session = sessions.get(sessionId);
-        log.info("[TRACE] sendTo: 当前位置=WebSocketTransportServer, sessionId={}, sessionExists={}, isActive={}, 接下来=WebSocketSession.sendMessage()",
-                sessionId, session != null, session != null ? session.isActive() : "N/A");
 
         if (session == null || !session.isActive()) {
-            log.warn("[TRACE] sendTo: sessionId={} 不存在或不活跃, sessionExists={}, isActive={}, 投递终止",
-                    sessionId, session != null, session != null ? session.isActive() : "N/A");
             return CompletableFuture.failedFuture(
                     new TransportException("Session not found: " + sessionId));
         }
@@ -120,10 +116,7 @@ public class WebSocketTransportServer implements TransportServer {
     @Override
     public CompletableFuture<Void> sendToUser(Long userId, byte[] payload) {
         String sessionId = userSessionMap.get(userId);
-        log.info("[TRACE] sendToUser: 当前位置=WebSocketTransportServer, userId={}, 查userSessionMap得到sessionId={}, 接下来=sendTo({})",
-                userId, sessionId, sessionId);
         if (sessionId == null) {
-            log.warn("[TRACE] sendToUser: userId={} 不在线(userSessionMap无记录), 投递终止", userId);
             return CompletableFuture.failedFuture(
                     new TransportException("User not online: " + userId));
         }
@@ -159,8 +152,6 @@ public class WebSocketTransportServer implements TransportServer {
     public void onConnectionOpened(WebSocketSession nativeSession) {
         WsSession session = new WsSession(nativeSession);
         sessions.put(session.getSessionId(), session);
-        log.info("[TRACE] onConnectionOpened: 当前位置=WebSocketTransportServer, sessionId={}, 当前在线会话数={}, 接下来=等待客户端发AUTH",
-                session.getSessionId(), sessions.size());
     }
 
     /**
@@ -178,12 +169,14 @@ public class WebSocketTransportServer implements TransportServer {
             String currentSessionId = userSessionMap.get(session.getUserId());
             if (sessionId.equals(currentSessionId)) {
                 userSessionMap.remove(session.getUserId());
-                log.info("[TRACE] onConnectionClosed: 当前位置=WebSocketTransportServer, sessionId={}, userId={}断开, 已清理userSessionMap, 接下来=无(连接结束)", sessionId, removedUserId);
+                // 通知 Gateway 标记用户离线
+                if (messageListener != null) {
+                    messageListener.onSessionClosed(session);
+                }
+                new Throwable().printStackTrace();
             } else {
-                log.info("[TRACE] onConnectionClosed: sessionId={} 已被新session={}替换, 跳过清除userSessionMap", sessionId, currentSessionId);
             }
         } else {
-            log.info("[TRACE] onConnectionClosed: sessionId={}, userId={}, isAuthenticated={}, 未绑定用户或已提前移除, 接下来=无(连接结束)", sessionId, removedUserId, session != null ? session.isAuthenticated() : "N/A");
         }
     }
 

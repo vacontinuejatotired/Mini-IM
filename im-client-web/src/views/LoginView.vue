@@ -5,10 +5,10 @@
       <div class="brand-content">
         <div class="brand-logo">
           <svg viewBox="0 0 48 48" width="48" height="48" fill="none">
-            <rect x="4" y="10" width="40" height="28" rx="8" stroke="currentColor" stroke-width="2.5"/>
-            <path d="M14 20h20M14 27h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="37" cy="34" r="8" fill="var(--accent)" stroke="var(--bg-primary)" stroke-width="3"/>
-            <path d="M37 30v8M33 34h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+            <rect x="4" y="10" width="40" height="28" rx="8" stroke="currentColor" stroke-width="2.5" />
+            <path d="M14 20h20M14 27h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <circle cx="37" cy="34" r="8" fill="var(--accent)" stroke="var(--bg-primary)" stroke-width="3" />
+            <path d="M37 30v8M33 34h8" stroke="#fff" stroke-width="2" stroke-linecap="round" />
           </svg>
         </div>
         <h1 class="brand-title">Mini-IM</h1>
@@ -42,7 +42,7 @@
               :class="{ 'has-error': errors.username }"
               @input="errors.username = ''"
             />
-            <span class="field-error" v-if="errors.username">{{ errors.username }}</span>
+            <span v-if="errors.username" class="field-error">{{ errors.username }}</span>
           </div>
 
           <!-- 密码 -->
@@ -55,25 +55,17 @@
               :class="{ 'has-error': errors.password }"
               @input="errors.password = ''"
             />
-            <span class="field-error" v-if="errors.password">{{ errors.password }}</span>
+            <span v-if="errors.password" class="field-error">{{ errors.password }}</span>
           </div>
 
           <!-- 昵称（注册时） -->
-          <div class="field" v-if="isRegistering" style="animation: slideUp 0.25s ease-out;">
+          <div v-if="isRegistering" class="field" style="animation: slideUp 0.25s ease-out">
             <label class="field-label">昵称</label>
-            <input
-              v-model="form.nickname"
-              type="text"
-              placeholder="给自己取个名字（可选）"
-            />
+            <input v-model="form.nickname" type="text" placeholder="给自己取个名字（可选）" />
           </div>
 
           <!-- 提交 -->
-          <button
-            type="submit"
-            class="btn btn-primary btn-submit"
-            :disabled="loading"
-          >
+          <button type="submit" class="btn btn-primary btn-submit" :disabled="loading">
             <span v-if="loading" class="btn-loading" />
             <span v-else>{{ isRegistering ? '注 册' : '登 录' }}</span>
           </button>
@@ -325,7 +317,9 @@ function decodeJwt(tok) {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ---------- 切换 ---------- */

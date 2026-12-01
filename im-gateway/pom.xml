@@ -17,6 +17,10 @@
     <packaging>jar</packaging>
 
     <dependencies>
+        <dependency>
+            <groupId>com.miniim</groupId>
+            <artifactId>im-common</artifactId>
+        </dependency>
         <!-- API dependencies only — 不依赖具体实现 -->
         <dependency>
             <groupId>com.miniim</groupId>

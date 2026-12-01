@@ -1,10 +1,19 @@
 <template>
   <div class="message-panel">
     <!-- 空状态 — 未选中会话 -->
-    <div class="empty-state" v-if="!store.activeContact">
+    <div v-if="!store.activeContact" class="empty-state">
       <div class="empty-icon">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        <svg
+          width="48"
+          height="48"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
       </div>
       <p class="empty-title">选择一个联系人</p>
@@ -31,7 +40,7 @@
       </div>
 
       <!-- 消息列表 -->
-      <div class="msg-list" ref="msgListRef">
+      <div ref="msgListRef" class="msg-list">
         <div
           v-for="msg in store.activeMessages"
           :key="msg.msgId"
@@ -39,7 +48,7 @@
           :class="isMe(msg) ? 'sent' : 'received'"
         >
           <!-- 对方消息显示头像 -->
-          <div class="msg-avatar" v-if="!isMe(msg)">
+          <div v-if="!isMe(msg)" class="msg-avatar">
             {{ store.activeContact.nickname.charAt(0).toUpperCase() }}
           </div>
 
@@ -50,15 +59,56 @@
             <div class="msg-meta">
               <span class="msg-time">{{ formatTime(msg.timestamp) }}</span>
               <span v-if="msg.seqId" class="msg-seq">#{{ msg.seqId }}</span>
-              <span v-if="isMe(msg) && msg.confirmed" class="msg-status sent">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polyline points="20 6 9 17 4 12"/></svg>
+              <span class="msg-id" :title="'msgId: ' + msg.msgId" @contextmenu.prevent="copyMsgId(msg.msgId)"
+                >{{ msg.msgId.slice(0, 8) }}…</span
+              >
+              <!-- 已读（对方已读） -->
+              <span v-if="isMe(msg) && msg.confirmed && msg.read" class="msg-status read">
+                <svg viewBox="0 0 24 24" fill="currentColor"><polyline points="20 6 9 17 4 12" /></svg>
+                <svg viewBox="0 0 24 24" fill="currentColor" style="margin-left: -4px">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                已读
               </span>
-              <span v-if="isMe(msg) && !msg.confirmed" class="msg-status pending">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" opacity="0.5"><circle cx="12" cy="12" r="10"/></svg>
+              <!-- 已送达（服务端确认，对方未读） -->
+              <span v-else-if="isMe(msg) && msg.confirmed" class="msg-status sent">
+                <svg viewBox="0 0 24 24" fill="currentColor"><polyline points="20 6 9 17 4 12" /></svg>
+                已送达
+              </span>
+              <!-- 发送中（未收到 ACK） -->
+              <span v-else-if="isMe(msg) && !msg.confirmed" class="msg-status pending">
+                <svg viewBox="0 0 24 24" fill="currentColor" opacity="0.5"><circle cx="12" cy="12" r="10" /></svg>
+                发送中
               </span>
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- 历史消息加载中 -->
+      <div v-if="store.loadingHistory && store.activeContact" class="msg-loading">
+        <svg
+          class="loading-spinner"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <circle cx="12" cy="12" r="10" opacity="0.3" />
+          <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round">
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              from="0 12 12"
+              to="360 12 12"
+              dur="0.8s"
+              repeatCount="indefinite"
+            />
+          </path>
+        </svg>
+        <span>加载历史消息...</span>
       </div>
 
       <!-- 输入区 -->
@@ -69,6 +119,7 @@
 
 <script setup>
 import { ref, nextTick, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useChatStore } from '../stores/chat.js'
 import MessageInput from './MessageInput.vue'
 
@@ -90,6 +141,18 @@ function formatTime(ts) {
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`
 }
 
+function copyMsgId(msgId) {
+  if (!msgId) return
+  navigator.clipboard
+    .writeText(msgId)
+    .then(() => {
+      ElMessage.success('已复制 msgId')
+    })
+    .catch(() => {
+      ElMessage.warning('复制失败，请手动复制')
+    })
+}
+
 function handleSend(content) {
   if (!store.activeContact) return
   store.sendMessage(store.activeContact.uid, content)
@@ -103,7 +166,7 @@ watch(
     if (msgListRef.value) {
       msgListRef.value.scrollTop = msgListRef.value.scrollHeight
     }
-  }
+  },
 )
 </script>
 
@@ -283,20 +346,14 @@ watch(
   border: 1px solid var(--border);
 }
 
-/* Meta */
+/* Meta — 始终可见 */
 .msg-meta {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 4px;
+  padding: 4px 4px 0;
   font-size: 11px;
   color: var(--text-muted);
-  opacity: 0;
-  transition: opacity var(--transition);
-}
-
-.msg-row:hover .msg-meta {
-  opacity: 1;
 }
 
 .msg-row.sent .msg-meta {
@@ -308,15 +365,71 @@ watch(
   font-size: 10px;
 }
 
+.msg-id {
+  font-family: monospace;
+  font-size: 9px;
+  color: var(--text-muted);
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.msg-id:active {
+  opacity: 0.8;
+}
+
+.msg-id:hover {
+  opacity: 1;
+}
+
 .msg-status {
   display: inline-flex;
+  align-items: center;
+}
+/* 消息状态图标 */
+/*丑死了，我一定要修改这里的下标 */
+.msg-status {
+  white-space: nowrap;
 }
 
 .msg-status.sent {
   color: var(--success);
 }
 
+.msg-status.read {
+  color: var(--accent);
+}
+
 .msg-status.pending {
   color: var(--text-muted);
+}
+
+.msg-status svg {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.msg-status.read svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+
+/* ══════ 历史消息加载中 ══════ */
+.msg-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.loading-spinner {
+  flex-shrink: 0;
 }
 </style>

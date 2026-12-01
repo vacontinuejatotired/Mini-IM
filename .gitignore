@@ -45,6 +45,17 @@ dist/
 tmp/
 temp/
 *.tmp
+# Reasonix AI agent workspace
+.reasonix/
+reasonix.toml
+
+# Root-level build artifacts (duplicate of im-start/src/main/resources/static/)
+assets/
+index.html
+
+# Temp PUA mode workspace
+temp_pua/
+
 # Local overrides (gitignored, don't commit real credentials)
 application-local.yml
 application-local.yaml

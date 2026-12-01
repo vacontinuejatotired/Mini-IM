@@ -1,7 +1,8 @@
 package com.miniim.gateway;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.miniim.codec.MessageCodec;
-import com.miniim.common.Constants;
+import com.miniim.common.async.AsyncTaskQueue;
 import com.miniim.common.trace.MessageTracer;
 import com.miniim.message.service.MessageService;
 import com.miniim.protocol.ImMessage;
@@ -14,6 +15,7 @@ import com.miniim.transport.TransportServer;
 import com.miniim.user.service.UserService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -38,6 +40,8 @@ public class ImGatewayServer implements MessageListener {
     private final UserService userService;
     private final MessageService messageService;
     private final MessageTracer messageTracer;
+    private final ObjectMapper objectMapper;
+    private final AsyncTaskQueue taskQueue;
 
     @PostConstruct
     public void init() {
@@ -54,6 +58,18 @@ public class ImGatewayServer implements MessageListener {
     @PreDestroy
     public void destroy() {
         transportServer.shutdown();
+    }
+
+    /**
+     * Transport 层会话关闭回调 — 标记用户离线。
+     */
+    @Override
+    public void onSessionClosed(Session session) {
+        Long userId = session.getUserId();
+        if (userId != null) {
+            userService.setOffline(userId);
+            log.info("User offline: userId={}, session={}", userId, session.getSessionId());
+        }
     }
 
     /**
@@ -79,8 +95,14 @@ public class ImGatewayServer implements MessageListener {
 
         switch (type) {
             case AUTH -> handleAuth(session, message);
+            //
             case CHAT -> handleChat(session, message);
+            //
             case PING -> handlePing(session);
+            //拉消息需要异步处理，因为拉消息可能会阻塞主线程，此业务不强要求实时一致
+            //怎么不扔到MessageService异步处理
+            case PULL -> handlePull(session, message);
+            case READ -> handleRead(session, message);
             default -> log.warn("Unknown message type: {}", type);
         }
     }
@@ -149,41 +171,40 @@ public class ImGatewayServer implements MessageListener {
         message.setTimestamp(System.currentTimeMillis());
 
         String msgId = message.getMsgId();
-        log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, fromUid={}, toUid={}, sessionKey={}, 接下来=MessageService.persist() 持久化",
-                msgId, message.getFromUid(), message.getToUid(), message.getSessionKey());
 
         // 追踪：解码完成 + 元数据
         messageTracer.recordDecoded(msgId, message.getFromUid(), message.getToUid());
-        messageTracer.record(msgId, "AUTH_CHECKED", "ImGatewayServer", "userId=" + session.getUserId());
-        messageTracer.record(msgId, "ENRICHED", "ImGatewayServer", "sessionKey=" + message.getSessionKey());
+        messageTracer.record(msgId, "鉴权通过", "ImGatewayServer", "userId=" + session.getUserId());
+        messageTracer.record(msgId, "元数据补充", "ImGatewayServer", "会话=" + message.getSessionKey()
+                + " from=" + message.getFromUid() + " to=" + message.getToUid());
+
+        // 追踪消息内容（截取前500字符）
+        String contentPreview = message.getContent();
+        if (contentPreview != null && contentPreview.length() > 500) {
+            contentPreview = contentPreview.substring(0, 500) + "...";
+        }
+        messageTracer.record(msgId, "消息内容", "ImGatewayServer", contentPreview);
 
         try {
             // 1. 持久化并分配 seqId
             ImMessage persisted = messageService.persist(message);
-            messageTracer.record(msgId, "PERSISTED", "ImGatewayServer", "seqId=" + persisted.getSeqId());
-            log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, 持久化完成, seqId={}, 接下来=sendAck() 返回ACK给发送方",
-                    msgId, persisted.getSeqId());
+            messageTracer.record(msgId, "已持久化", "ImGatewayServer", "seqId=" + persisted.getSeqId()
+                    + " 会话=" + persisted.getSessionKey());
 
             // 2. 立即 ACK（含 seqId）
             sendAck(session, persisted.getMsgId());
-            messageTracer.record(msgId, "ACK_SENT", "ImGatewayServer", "");
-            log.info("[TRACE] handleChat: 当前位置=ImGatewayServer, msgId={}, ACK已发送给发送方, 接下来=MessageRouter.route() 路由到接收方",
-                    msgId);
+            messageTracer.record(msgId, "已发送ACK", "ImGatewayServer", "回复给发送方 msgId=" + persisted.getMsgId());
 
             // 3. 通过 Router 路由到目标用户
             messageRouter.route(persisted)
                     .thenAccept(result -> {
                         if (result.isSuccess()) {
-                            log.info("[TRACE] handleChat.route: 当前位置=ImGatewayServer(route回调), msgId={}, 路由成功, 接收方toUid={} 已在DirectMessageRouter中被回调onRoutedMessage",
-                                    msgId, persisted.getToUid());
                         } else {
-                            messageTracer.record(msgId, "FAILED", "MessageRouter", result.getDetail());
-                            log.warn("[TRACE] handleChat.route: 当前位置=ImGatewayServer(route回调), msgId={}, 路由失败: {}",
-                                    msgId, result.getDetail());
+                            messageTracer.record(msgId, "路由失败", "MessageRouter", result.getDetail());
                         }
                     });
         } catch (Exception e) {
-            messageTracer.record(msgId, "FAILED", "ImGatewayServer", e.getMessage());
+            messageTracer.record(msgId, "处理失败", "ImGatewayServer", e.getMessage());
             log.error("Failed to persist/route message msgId={}: {}", msgId, e.getMessage(), e);
             sendError(session, "msg_failed", "消息处理失败: " + e.getMessage());
         }
@@ -193,6 +214,7 @@ public class ImGatewayServer implements MessageListener {
      * 心跳处理。
      */
     private void handlePing(Session session) {
+        //TODO需要重构  
         session.setLastHeartbeat(System.currentTimeMillis());
 
         ImMessage pong = ImMessage.builder()
@@ -209,6 +231,7 @@ public class ImGatewayServer implements MessageListener {
      * 拉取离线/历史消息。
      */
     private void handlePull(Session session, ImMessage message) {
+        //TODO 在网关层不允许同步拉取历史消息，应该异步拉取信息
         if (!session.isAuthenticated()) {
             sendError(session, "not_authenticated", "Please authenticate first");
             return;
@@ -222,28 +245,102 @@ public class ImGatewayServer implements MessageListener {
     }
 
     /**
+     * 处理已读回执：异步标记已读 → 清除未读数 → 转发 READ 通知给原发送方。
+     * <p>
+     * READ 消息格式：
+     * <pre>
+     * {
+     *   "type": "READ",
+     *   "fromUid": B（当前用户，已读方）,
+     *   "toUid": A（原发送方）,
+     *   "content": "{\"sessionKey\":\"min_max\",\"seqId\":42}"
+     * }
+     * </pre>
+     */
+    private void handleRead(Session session, ImMessage message) {
+        if (!session.isAuthenticated()) {
+            sendError(session, "not_authenticated", "Please authenticate first");
+            return;
+        }
+
+        Long readerId = session.getUserId();  // B，已读方
+        Long senderId = message.getToUid();   // A，原发送方
+
+        String content = message.getContent();
+        if (content == null || content.isBlank()) {
+            log.warn("handleRead: 空 content, readerId={}", readerId);
+            return;
+        }
+
+        // 异步处理：不阻塞网关线程
+        String msgId = message.getMsgId();
+        taskQueue.publish("read_receipt", () -> {
+            try {
+                com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(content);
+                long seqId = node.has("seqId") ? node.get("seqId").asLong() : 0;
+
+                messageTracer.record(msgId, "已读开始", "ImGatewayServer",
+                        "readerId=" + readerId + " senderId=" + senderId + " seqId=" + seqId);
+
+                if (seqId > 0) {
+                    // 1. 标记已读（幂等，WHERE seq_id <= maxSeqId）
+                    messageService.markReadUpTo(readerId, seqId);
+                    messageTracer.record(msgId, "已读标记", "ImGatewayServer",
+                            "readerId=" + readerId + " upToSeqId=" + seqId);
+                    log.info("Marked messages as read: readerId={}, upToSeqId={}", readerId, seqId);
+
+                    // 1.5 在原始 CHAT 消息的追踪中追加"对方已读"事件（Trace 调试用）
+                    try {
+                        long min = Math.min(readerId, senderId);
+                        long max = Math.max(readerId, senderId);
+                        String sessionKey = min + "_" + max;
+                        List<String> affectedMsgIds = messageService.getReadAffectedMsgIds(
+                                sessionKey, seqId, senderId);
+                        for (String affectedMsgId : affectedMsgIds) {
+                            messageTracer.record(affectedMsgId, "对方已读", "ImGatewayServer",
+                                    "readerId=" + readerId + " upToSeqId=" + seqId);
+                        }
+                    } catch (Exception ex) {
+                        log.warn("Failed to record read trace on chat messages", ex);
+                    }
+                }
+
+                // 2. 清除未读数（Redis）
+                messageService.clearUnread(readerId, senderId);
+                messageTracer.record(msgId, "未读清除", "ImGatewayServer",
+                        "readerId=" + readerId + " senderId=" + senderId);
+
+                // 3. 转发 READ 通知给原发送方 A
+                message.setFromUid(readerId);
+                messageRouter.route(message);
+                messageTracer.record(msgId, "已读转发", "ImGatewayServer",
+                        "senderId=" + senderId + " targetSeqId=" + seqId);
+
+                log.info("Read receipt processed: readerId={}, senderId={}, seqId={}", readerId, senderId, seqId);
+            } catch (Exception e) {
+                messageTracer.record(msgId, "已读处理失败", "ImGatewayServer",
+                        "readerId=" + readerId + " error=" + e.getMessage());
+                log.error("Failed to process read receipt: readerId={}, senderId={}", readerId, senderId, e);
+            }
+        });
+    }
+
+    /**
      * 收到其他节点路由来的消息，通过本节点 Transport 推送给目标用户。
+     * 支持 CHAT、READ 等任意消息类型。
      */
     private void onRoutedMessage(ImMessage message) {
         String msgId = message.getMsgId();
         Long toUid = message.getToUid();
-        log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer, msgId={}, toUid={}, sessionKey={}, 接下来=MessageCodec.encode() 编码",
-                msgId, toUid, message.getSessionKey());
         byte[] payload = messageCodec.encode(null, message);
-        log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer, msgId={}, 编码完成, payload长度={}, 接下来=transportServer.sendToUser(toUid={})",
-                msgId, payload.length, toUid);
         transportServer.sendToUser(toUid, payload)
                 .thenAccept(v -> {
-                    messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
-                            "toUid=" + toUid);
-                    log.info("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer(sendToUser回调), msgId={}, toUid={}, sendToUser成功, 已提交到WebSocket发送, 接下来=浏览器收到后触发onmessage",
-                            msgId, toUid);
+                    messageTracer.record(msgId, "已投递", "WebSocketTransportServer",
+                            "发给 toUid=" + toUid);
                 })
                 .exceptionally(e -> {
-                    messageTracer.record(msgId, "DELIVERED_TO_USER", "WebSocketTransportServer",
-                            "toUid=" + toUid + " offline");
-                    log.warn("[TRACE] onRoutedMessage: 当前位置=ImGatewayServer(sendToUser回调), msgId={}, toUid={}, sendToUser失败: {}",
-                            msgId, toUid, e.getMessage());
+                    messageTracer.record(msgId, "投递失败", "WebSocketTransportServer",
+                            "接收方 toUid=" + toUid + " 离线");
                     return null;
                 });
     }
@@ -251,30 +348,11 @@ public class ImGatewayServer implements MessageListener {
     private void pushOfflineMessages(Session session, Long userId) {
         try {
             var messages = messageService.pullOffline(userId);
-            long maxSeqId = 0;
             for (var msg : messages) {
-                ImMessage imMsg = ImMessage.builder()
-                        .msgId(msg.getMsgId())
-                        .fromUid(msg.getFromUid())
-                        .toUid(msg.getToUid())
-                        .seqId(msg.getSeqId())
-                        .sessionKey(msg.getSessionKey())
-                        .content(msg.getContent())
-                        .type(MessageType.CHAT)
-                        .timestamp(System.currentTimeMillis())
-                        .build();
+                ImMessage imMsg = MessageService.toImMessage(msg);
 
                 byte[] payload = messageCodec.encode(session, imMsg);
                 transportServer.sendTo(session.getSessionId(), payload);
-
-                if (msg.getSeqId() != null && msg.getSeqId() > maxSeqId) {
-                    maxSeqId = msg.getSeqId();
-                }
-            }
-
-            // 批量标记已读：只标记本次推送的 maxSeqId 以内的未读消息
-            if (maxSeqId > 0) {
-                messageService.markReadUpTo(userId, maxSeqId);
             }
 
             log.info("Pushed {} offline messages to userId={}", messages.size(), userId);

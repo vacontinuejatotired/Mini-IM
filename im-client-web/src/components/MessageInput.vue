@@ -8,18 +8,22 @@
         :disabled="!isConnected"
         rows="1"
         @input="autoResize"
-        @keydown.enter.exact="onSend"
+        @keydown.enter.exact.prevent="onSend"
         @keydown.shift.enter="$nextTick(() => autoResize())"
       />
-      <button
-        class="send-btn"
-        :disabled="!content.trim() || !isConnected"
-        @click="onSend"
-        title="发送"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="22" y1="2" x2="11" y2="13"/>
-          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      <button class="send-btn" :disabled="!content.trim() || !isConnected" title="发送" @click="onSend">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="22" y1="2" x2="11" y2="13" />
+          <polygon points="22 2 15 22 11 13 2 9 22 2" />
         </svg>
       </button>
     </div>
@@ -40,11 +44,7 @@ const content = ref('')
 const textareaRef = ref(null)
 
 const isConnected = computed(() => store.isConnected)
-const inputPlaceholder = computed(() =>
-  isConnected.value
-    ? '发送消息...'
-    : '等待连接...'
-)
+const inputPlaceholder = computed(() => (isConnected.value ? '发送消息...' : '等待连接...'))
 
 function autoResize() {
   const el = textareaRef.value
@@ -82,7 +82,9 @@ function onSend(e) {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 8px 8px 8px 16px;
-  transition: border-color var(--transition), box-shadow var(--transition);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
 }
 
 .input-area:focus-within {

@@ -35,6 +35,9 @@ public class ImMessage {
     /** 时间戳（毫秒） */
     private Long timestamp;
 
+    /** 对方是否已读（仅 PULL/READ 通知时有效） */
+    private Boolean read;
+
     /**
      * 计算会话 key：min(uid1, uid2)_max(uid1, uid2)
      */

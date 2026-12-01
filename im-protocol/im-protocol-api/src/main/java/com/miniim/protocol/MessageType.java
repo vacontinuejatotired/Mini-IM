@@ -21,5 +21,8 @@ public enum MessageType {
     PULL,
 
     /** 系统通知 */
-    SYSTEM
+    SYSTEM,
+
+    /** 已读回执 */
+    READ
 }

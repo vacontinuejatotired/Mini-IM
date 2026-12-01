@@ -17,7 +17,7 @@ http.interceptors.response.use(
   (err) => {
     const msg = err.response?.data?.message || err.message || '网络错误'
     return Promise.reject(new Error(msg))
-  }
+  },
 )
 
 export default http
